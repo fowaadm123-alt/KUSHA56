@@ -12,7 +12,6 @@ import {
 
 let supabaseClient: any = null;
 try {
-  // يحاول استخدام عميل Supabase الموجود في المشروع إن وُجد
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const mod = require("./supabase");
   supabaseClient = mod.supabase || mod.default || null;
@@ -23,6 +22,7 @@ try {
 type Mode = "login" | "forgot_password" | "forgot_username";
 
 export default function App() {
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -77,17 +77,31 @@ export default function App() {
           showMessage(error.message || "بيانات الدخول غير صحيحة");
           return;
         }
-        showMessage(
-          `تم تسجيل الدخول بنجاح (${data?.user?.email || cleanEmail})`
-        );
+        const activeEmail = data?.user?.email || cleanEmail;
+        setUserEmail(activeEmail);
+        showMessage(`مرحباً بك في KUSHA56 (${activeEmail})`);
       } else {
-        showMessage("تم استلام طلب الدخول لـ KUSHA56");
+        setUserEmail(cleanEmail);
+        showMessage(`مرحباً بك في KUSHA56 (${cleanEmail})`);
       }
     } catch (e: any) {
       showMessage(e?.message || "حدث خطأ أثناء تسجيل الدخول");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogout = async () => {
+    try {
+      if (supabaseClient?.auth?.signOut) {
+        await supabaseClient.auth.signOut();
+      }
+    } catch {
+      // تجاهل أخطاء الخروج غير الحرجة
+    }
+    setUserEmail(null);
+    setPassword("");
+    showMessage("تم تسجيل الخروج");
   };
 
   const handleRecoverySubmit = async () => {
@@ -135,116 +149,134 @@ export default function App() {
         </Animated.View>
       )}
 
-      <View style={styles.form}>
-        <Text style={styles.title}>KUSHA56</Text>
+      {userEmail ? (
+        <View style={styles.homeCard}>
+          <Text style={styles.title}>KUSHA56</Text>
+          <Text style={styles.homeHeading}>الشاشة الرئيسية</Text>
+          <Text style={styles.homeSub}>أهلاً بك، {userEmail}</Text>
 
-        {mode === "login" && (
-          <>
-            <TextInput
-              style={styles.input}
-              placeholder="البريد الإلكتروني"
-              placeholderTextColor="#71717a"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+          <View style={styles.homeBox}>
+            <Text style={styles.homeBoxText}>
+              حسابك نشط وجاهز للاستخدام داخل KUSHA56.
+            </Text>
+          </View>
 
-            <View style={styles.passwordBox}>
+          <TouchableOpacity style={styles.button} onPress={handleLogout}>
+            <Text style={styles.buttonText}>تسجيل خروج</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.form}>
+          <Text style={styles.title}>KUSHA56</Text>
+
+          {mode === "login" && (
+            <>
               <TextInput
-                style={styles.passwordInput}
-                placeholder="كلمة المرور"
+                style={styles.input}
+                placeholder="البريد الإلكتروني"
                 placeholderTextColor="#71717a"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
                 autoCapitalize="none"
               />
-              <TouchableOpacity
-                style={styles.eyeBtn}
-                onPress={() => setShowPassword((prev) => !prev)}
-                accessibilityLabel="إظهار أو إخفاء كلمة المرور"
-              >
-                <Text style={styles.eyeText}>{showPassword ? "🙈" : "👁"}</Text>
-              </TouchableOpacity>
-            </View>
 
-            <TouchableOpacity
-              style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleLogin}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#e9d5ff" />
-              ) : (
-                <Text style={styles.buttonText}>دخول</Text>
-              )}
-            </TouchableOpacity>
-
-            <View style={styles.recoveryRow}>
-              <TouchableOpacity
-                onPress={() => {
-                  setRecoveryEmail(email);
-                  setMode("forgot_password");
-                }}
-              >
-                <Text style={styles.recoveryLink}>نسيت كلمة السر</Text>
-              </TouchableOpacity>
+              <View style={styles.passwordBox}>
+                <TextInput
+                  style={styles.passwordInput}
+                  placeholder="كلمة المرور"
+                  placeholderTextColor="#71717a"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                />
+                <TouchableOpacity
+                  style={styles.eyeBtn}
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  accessibilityLabel="إظهار أو إخفاء كلمة المرور"
+                >
+                  <Text style={styles.eyeText}>{showPassword ? "🙈" : "👁"}</Text>
+                </TouchableOpacity>
+              </View>
 
               <TouchableOpacity
-                onPress={() => {
-                  setRecoveryEmail(email);
-                  setMode("forgot_username");
-                }}
+                style={[styles.button, loading && styles.buttonDisabled]}
+                onPress={handleLogin}
+                disabled={loading}
               >
-                <Text style={styles.recoveryLink}>نسيت اسم المستخدم</Text>
+                {loading ? (
+                  <ActivityIndicator color="#e9d5ff" />
+                ) : (
+                  <Text style={styles.buttonText}>دخول</Text>
+                )}
               </TouchableOpacity>
-            </View>
 
-            <TouchableOpacity
-              onPress={() => showMessage("إنشاء حساب جديد في KUSHA56")}
-            >
-              <Text style={styles.link}>حساب جديد</Text>
-            </TouchableOpacity>
-          </>
-        )}
+              <View style={styles.recoveryRow}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setRecoveryEmail(email);
+                    setMode("forgot_password");
+                  }}
+                >
+                  <Text style={styles.recoveryLink}>نسيت كلمة السر</Text>
+                </TouchableOpacity>
 
-        {mode !== "login" && (
-          <>
-            <Text style={styles.subTitle}>
-              {mode === "forgot_password"
-                ? "استعادة كلمة السر عبر البريد الإلكتروني"
-                : "استعادة اسم المستخدم عبر البريد الإلكتروني"}
-            </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setRecoveryEmail(email);
+                    setMode("forgot_username");
+                  }}
+                >
+                  <Text style={styles.recoveryLink}>نسيت اسم المستخدم</Text>
+                </TouchableOpacity>
+              </View>
 
-            <TextInput
-              style={styles.input}
-              placeholder="أدخل البريد الإلكتروني للتأكيد"
-              placeholderTextColor="#71717a"
-              value={recoveryEmail}
-              onChangeText={setRecoveryEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+              <TouchableOpacity
+                onPress={() => showMessage("إنشاء حساب جديد في KUSHA56")}
+              >
+                <Text style={styles.link}>حساب جديد</Text>
+              </TouchableOpacity>
+            </>
+          )}
 
-            <TouchableOpacity
-              style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleRecoverySubmit}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#e9d5ff" />
-              ) : (
-                <Text style={styles.buttonText}>تأكيد بالبريد الإلكتروني</Text>
-              )}
-            </TouchableOpacity>
+          {mode !== "login" && (
+            <>
+              <Text style={styles.subTitle}>
+                {mode === "forgot_password"
+                  ? "استعادة كلمة السر عبر البريد الإلكتروني"
+                  : "استعادة اسم المستخدم عبر البريد الإلكتروني"}
+              </Text>
 
-            <TouchableOpacity onPress={() => setMode("login")}>
-              <Text style={styles.link}>العودة إلى تسجيل الدخول</Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </View>
+              <TextInput
+                style={styles.input}
+                placeholder="أدخل البريد الإلكتروني للتأكيد"
+                placeholderTextColor="#71717a"
+                value={recoveryEmail}
+                onChangeText={setRecoveryEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+
+              <TouchableOpacity
+                style={[styles.button, loading && styles.buttonDisabled]}
+                onPress={handleRecoverySubmit}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#e9d5ff" />
+                ) : (
+                  <Text style={styles.buttonText}>تأكيد بالبريد الإلكتروني</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => setMode("login")}>
+                <Text style={styles.link}>العودة إلى تسجيل الدخول</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -287,12 +319,46 @@ const styles = StyleSheet.create({
   form: {
     width: "100%",
   },
+  homeCard: {
+    width: "100%",
+    backgroundColor: "#14111f",
+    borderRadius: 12,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: "#262138",
+  },
   title: {
     color: "#ffffff",
     fontSize: 22,
     fontWeight: "bold",
-    marginBottom: 20,
+    marginBottom: 16,
     textAlign: "left",
+  },
+  homeHeading: {
+    color: "#e9d5ff",
+    fontSize: 18,
+    fontWeight: "700",
+    textAlign: "right",
+    marginBottom: 6,
+  },
+  homeSub: {
+    color: "#a1a1aa",
+    fontSize: 14,
+    textAlign: "right",
+    marginBottom: 16,
+  },
+  homeBox: {
+    backgroundColor: "#090612",
+    borderRadius: 8,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "#262138",
+    marginBottom: 18,
+  },
+  homeBoxText: {
+    color: "#d4d4d8",
+    fontSize: 14,
+    textAlign: "right",
   },
   subTitle: {
     color: "#d8b4fe",
