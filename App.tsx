@@ -48,6 +48,7 @@ export default function App() {
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [messageText, setMessageText] = useState("");
   const [likingIds, setLikingIds] = useState<string[]>([]);
+  const [realtimeLive, setRealtimeLive] = useState(false);
 
   const [activeCall, setActiveCall] = useState<CallMode>(null);
   const [callSeconds, setCallSeconds] = useState(0);
@@ -76,9 +77,73 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      setRealtimeLive(false);
+      return;
+    }
+
     loadPosts(session.user.id);
     loadMessages();
+
+    const channel = supabase
+      .channel("kusha56-realtime")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "posts" },
+        (payload) => {
+          const incoming = payload.new as PostRow;
+          setPosts((prev) => {
+            if (prev.some((p) => String(p.id) === String(incoming.id))) {
+              return prev;
+            }
+            return [{ ...incoming, liked_by_me: false }, ...prev];
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "posts" },
+        (payload) => {
+          const updated = payload.new as PostRow;
+          setPosts((prev) =>
+            prev.map((p) =>
+              String(p.id) === String(updated.id)
+                ? { ...p, ...updated, liked_by_me: p.liked_by_me }
+                : p
+            )
+          );
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "posts" },
+        (payload) => {
+          const deletedId = String((payload.old as { id?: string })?.id ?? "");
+          if (!deletedId) return;
+          setPosts((prev) => prev.filter((p) => String(p.id) !== deletedId));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages" },
+        (payload) => {
+          const incoming = payload.new as MessageRow;
+          setMessages((prev) => {
+            if (prev.some((m) => String(m.id) === String(incoming.id))) {
+              return prev;
+            }
+            return [...prev, incoming];
+          });
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeLive(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      setRealtimeLive(false);
+      supabase.removeChannel(channel);
+    };
   }, [session]);
 
   useEffect(() => {
@@ -125,7 +190,7 @@ export default function App() {
           video: mode === "video" ? { facingMode } : false,
         });
         mediaStreamRef.current = stream;
-      } catch (err: any) {
+      } catch {
         Alert.alert(
           "تنبيه الجهاز",
           "تعذر الوصول للكاميرا أو الميكروفون، تم فتح شاشة المكالمة بوضع المعاينة."
@@ -143,7 +208,13 @@ export default function App() {
       .select()
       .single()
       .then(({ data }) => {
-        if (data) setMessages((prev) => [...prev, data]);
+        if (data) {
+          setMessages((prev) =>
+            prev.some((m) => String(m.id) === String(data.id))
+              ? prev
+              : [...prev, data]
+          );
+        }
       });
   };
 
@@ -163,7 +234,13 @@ export default function App() {
         .insert([{ sender: activeName, body: endLabel }])
         .select()
         .single();
-      if (data) setMessages((prev) => [...prev, data]);
+      if (data) {
+        setMessages((prev) =>
+          prev.some((m) => String(m.id) === String(data.id))
+            ? prev
+            : [...prev, data]
+        );
+      }
     }
   };
 
@@ -188,7 +265,11 @@ export default function App() {
         existingVideo.forEach((t) => {
           t.enabled = !nextOff;
         });
-      } else if (!nextOff && Platform.OS === "web" && navigator.mediaDevices?.getUserMedia) {
+      } else if (
+        !nextOff &&
+        Platform.OS === "web" &&
+        navigator.mediaDevices?.getUserMedia
+      ) {
         try {
           const camStream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode },
@@ -332,6 +413,7 @@ export default function App() {
   const addPost = async () => {
     const trimmed = postText.trim();
     if (!trimmed) return;
+    setPostText("");
 
     const { data, error } = await supabase
       .from("posts")
@@ -352,8 +434,11 @@ export default function App() {
       return;
     }
     if (data) {
-      setPosts((prev) => [{ ...data, liked_by_me: false }, ...prev]);
-      setPostText("");
+      setPosts((prev) =>
+        prev.some((p) => String(p.id) === String(data.id))
+          ? prev
+          : [{ ...data, liked_by_me: false }, ...prev]
+      );
     }
   };
 
@@ -423,7 +508,11 @@ export default function App() {
       return;
     }
     if (data) {
-      setMessages((prev) => [...prev, data]);
+      setMessages((prev) =>
+        prev.some((m) => String(m.id) === String(data.id))
+          ? prev
+          : [...prev, data]
+      );
     }
   };
 
@@ -509,7 +598,19 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor="#0d1117" />
       <View style={styles.header}>
         <View>
-          <Text style={styles.brand}>KUSHA56</Text>
+          <View style={styles.brandRow}>
+            <Text style={styles.brand}>KUSHA56</Text>
+            <View
+              style={[
+                styles.livePill,
+                realtimeLive ? styles.livePillOn : styles.livePillOff,
+              ]}
+            >
+              <Text style={styles.liveText}>
+                {realtimeLive ? "● مباشر" : "○ اتصال"}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.userBadge}>
             {activeName} • {activeHandle}
           </Text>
@@ -735,7 +836,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#21262d",
   },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brand: { color: "#e6edf3", fontSize: 18, fontWeight: "800" },
+  livePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  livePillOn: { backgroundColor: "#12261e" },
+  livePillOff: { backgroundColor: "#21262d" },
+  liveText: { color: "#3fb950", fontSize: 11, fontWeight: "700" },
   userBadge: { color: "#8b949e", fontSize: 12, marginTop: 2 },
   logoutBtn: {
     backgroundColor: "#21262d",
