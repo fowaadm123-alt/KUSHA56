@@ -9,6 +9,7 @@ import {
   ScrollView,
   Animated,
   ActivityIndicator,
+  Modal,
 } from "react-native";
 
 let supabaseClient: any = null;
@@ -20,7 +21,7 @@ try {
   supabaseClient = null;
 }
 
-type Mode = "login" | "forgot_password" | "forgot_username";
+type Mode = "login" | "signup" | "forgot_password" | "forgot_username";
 type FeedTab = "for_you" | "following" | "explore";
 type BottomTab = "home" | "friends" | "inbox" | "profile";
 
@@ -31,15 +32,28 @@ interface SuggestionItem {
   followed: boolean;
 }
 
+interface StoryItem {
+  id: string;
+  author_name: string;
+  preview: string;
+}
+
 interface PostItem {
   id: string;
-  author: string;
+  author_name: string;
+  author_email?: string;
   tag: string;
   body: string;
-  likes: number;
-  comments: number;
+  likes_count: number;
+  comments_count: number;
   liked: boolean;
   saved: boolean;
+}
+
+interface MessageItem {
+  id: string;
+  sender_name: string;
+  content: string;
 }
 
 const INITIAL_SUGGESTIONS: SuggestionItem[] = [
@@ -48,34 +62,46 @@ const INITIAL_SUGGESTIONS: SuggestionItem[] = [
   { id: "3", name: "طارق الدوسري", mutual: "صديق مشترك واحد", followed: false },
 ];
 
+const INITIAL_STORIES: StoryItem[] = [
+  { id: "s1", author_name: "فهد الزهراني", preview: "يوميات وسوالف" },
+  { id: "s2", author_name: "مها القحطاني", preview: "لقطات اليوم" },
+];
+
 const INITIAL_POSTS: PostItem[] = [
   {
     id: "p1",
-    author: "فهد الزهراني",
+    author_name: "فهد الزهراني",
     tag: "#KUSHA56 #مجتمع",
     body: "أهلاً بالجميع في النسخة الجديدة من KUSHA56، شاركونا يومياتكم وأفكاركم هنا.",
-    likes: 128,
-    comments: 19,
+    likes_count: 128,
+    comments_count: 19,
     liked: false,
     saved: false,
   },
   {
     id: "p2",
-    author: "مها القحطاني",
+    author_name: "مها القحطاني",
     tag: "#قصص #تفاعل",
     body: "تجربة واجهة داكنة مريحة للعين مع وصول سريع للقصص والرسائل والاقتراحات.",
-    likes: 84,
-    comments: 11,
+    likes_count: 84,
+    comments_count: 11,
     liked: false,
     saved: false,
   },
 ];
 
+const INITIAL_MESSAGES: MessageItem[] = [
+  { id: "m1", sender_name: "فهد الزهراني", content: "أهلاً بك في KUSHA56!" },
+  { id: "m2", sender_name: "مها القحطاني", content: "تفاعلت مع منشورك الأخير." },
+];
+
 export default function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [username, setUsername] = useState<string>("");
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newUsername, setNewUsername] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -84,8 +110,19 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<BottomTab>("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [quickPost, setQuickPost] = useState("");
+
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>(INITIAL_SUGGESTIONS);
+  const [stories, setStories] = useState<StoryItem[]>(INITIAL_STORIES);
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
+  const [messages, setMessages] = useState<MessageItem[]>(INITIAL_MESSAGES);
+  const [newMessageText, setNewMessageText] = useState("");
+
+  const [storyModalVisible, setStoryModalVisible] = useState(false);
+  const [storyText, setStoryText] = useState("");
+
+  const [commentModalPost, setCommentModalPost] = useState<PostItem | null>(null);
+  const [commentText, setCommentText] = useState("");
+  const [postComments, setPostComments] = useState<Record<string, string[]>>({});
 
   const [notice, setNotice] = useState("مرحباً بك في KUSHA56");
   const [visible, setVisible] = useState(true);
@@ -116,6 +153,76 @@ export default function App() {
     slideAnim.setValue(-80);
   };
 
+  const loadSupabaseData = async (activeEmail: string) => {
+    if (!supabaseClient?.from) return;
+
+    try {
+      const { data: prof } = await supabaseClient
+        .from("profiles")
+        .select("username")
+        .eq("email", activeEmail)
+        .maybeSingle();
+      if (prof?.username) setUsername(prof.username);
+    } catch {}
+
+    try {
+      const { data: dbPosts } = await supabaseClient
+        .from("posts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(30);
+      if (Array.isArray(dbPosts) && dbPosts.length > 0) {
+        setPosts(
+          dbPosts.map((row: any) => ({
+            id: String(row.id),
+            author_name: row.author_name || "مستخدم KUSHA56",
+            author_email: row.author_email,
+            tag: row.tag || "#KUSHA56",
+            body: row.body || "",
+            likes_count: Number(row.likes_count || 0),
+            comments_count: Number(row.comments_count || 0),
+            liked: false,
+            saved: false,
+          }))
+        );
+      }
+    } catch {}
+
+    try {
+      const { data: dbStories } = await supabaseClient
+        .from("stories")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(15);
+      if (Array.isArray(dbStories) && dbStories.length > 0) {
+        setStories(
+          dbStories.map((s: any) => ({
+            id: String(s.id),
+            author_name: s.author_name || "مستخدم",
+            preview: s.preview || "",
+          }))
+        );
+      }
+    } catch {}
+
+    try {
+      const { data: dbMessages } = await supabaseClient
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (Array.isArray(dbMessages) && dbMessages.length > 0) {
+        setMessages(
+          dbMessages.map((m: any) => ({
+            id: String(m.id),
+            sender_name: m.sender_name || "KUSHA56",
+            content: m.content || "",
+          }))
+        );
+      }
+    } catch {}
+  };
+
   const handleLogin = async () => {
     const cleanEmail = email.trim();
     if (!cleanEmail || !password) {
@@ -137,6 +244,7 @@ export default function App() {
         const activeEmail = data?.user?.email || cleanEmail;
         setUserEmail(activeEmail);
         setBottomTab("home");
+        await loadSupabaseData(activeEmail);
         showMessage(`مرحباً بك في KUSHA56 (${activeEmail})`);
       } else {
         setUserEmail(cleanEmail);
@@ -150,14 +258,59 @@ export default function App() {
     }
   };
 
+  const handleSignUp = async () => {
+    const cleanEmail = email.trim();
+    const cleanUser = newUsername.trim() || cleanEmail.split("@")[0];
+    if (!cleanEmail || !password || password.length < 6) {
+      showMessage("أدخل بريداً صحيحاً وكلمة مرور (6 أحرف فأكثر)");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (supabaseClient?.auth?.signUp) {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { data: { username: cleanUser } },
+        });
+        if (error) {
+          showMessage(error.message || "تعذر إنشاء الحساب");
+          return;
+        }
+        try {
+          if (supabaseClient?.from && data?.user?.id) {
+            await supabaseClient.from("profiles").upsert({
+              id: data.user.id,
+              email: cleanEmail,
+              username: cleanUser,
+              full_name: cleanUser,
+            });
+          }
+        } catch {}
+        setUsername(cleanUser);
+        setUserEmail(cleanEmail);
+        setBottomTab("home");
+        showMessage("تم إنشاء حسابك وتفعيل KUSHA56 بنجاح");
+      } else {
+        setUsername(cleanUser);
+        setUserEmail(cleanEmail);
+        setBottomTab("home");
+        showMessage("تم إنشاء الحساب بنجاح");
+      }
+    } catch (e: any) {
+      showMessage(e?.message || "حدث خطأ أثناء إنشاء الحساب");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       if (supabaseClient?.auth?.signOut) {
         await supabaseClient.auth.signOut();
       }
-    } catch {
-      // تجاهل أخطاء الخروج غير الحرجة
-    }
+    } catch {}
     setUserEmail(null);
     setPassword("");
     showMessage("تم تسجيل الخروج");
@@ -184,7 +337,22 @@ export default function App() {
         }
         showMessage(`تم إرسال تأكيد استعادة كلمة السر إلى ${targetEmail}`);
       } else {
-        showMessage(`تم إرسال تأكيد اسم المستخدم إلى البريد ${targetEmail}`);
+        let foundUsername = "";
+        try {
+          if (supabaseClient?.from) {
+            const { data } = await supabaseClient
+              .from("profiles")
+              .select("username")
+              .eq("email", targetEmail)
+              .maybeSingle();
+            if (data?.username) foundUsername = data.username;
+          }
+        } catch {}
+        showMessage(
+          foundUsername
+            ? `تم تأكيد البريد ${targetEmail} — اسم المستخدم: ${foundUsername}`
+            : `تم إرسال تأكيد اسم المستخدم إلى البريد ${targetEmail}`
+        );
       }
       setRecoveryEmail("");
       setMode("login");
@@ -195,65 +363,209 @@ export default function App() {
     }
   };
 
-  const toggleFollow = (id: string) => {
+  const toggleFollow = async (id: string) => {
+    const target = suggestions.find((s) => s.id === id);
+    if (!target) return;
+    const nextState = !target.followed;
+
     setSuggestions((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        const nextState = !item.followed;
-        showMessage(
-          nextState ? `تمت متابعة ${item.name}` : `تم إلغاء متابعة ${item.name}`
-        );
-        return { ...item, followed: nextState };
-      })
+      prev.map((item) => (item.id === id ? { ...item, followed: nextState } : item))
     );
+    showMessage(
+      nextState ? `تمت متابعة ${target.name}` : `تم إلغاء متابعة ${target.name}`
+    );
+
+    try {
+      if (supabaseClient?.from && userEmail && nextState) {
+        await supabaseClient.from("follows").upsert({
+          follower_email: userEmail,
+          target_name: target.name,
+        });
+      }
+    } catch {}
   };
 
-  const toggleLike = (id: string) => {
+  const toggleLike = async (id: string) => {
+    const post = posts.find((p) => p.id === id);
+    if (!post) return;
+    const nextLiked = !post.liked;
+    const nextLikes = nextLiked ? post.likes_count + 1 : Math.max(0, post.likes_count - 1);
+
     setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p;
-        const nextLiked = !p.liked;
-        return {
-          ...p,
-          liked: nextLiked,
-          likes: nextLiked ? p.likes + 1 : Math.max(0, p.likes - 1),
-        };
-      })
+      prev.map((p) =>
+        p.id === id ? { ...p, liked: nextLiked, likes_count: nextLikes } : p
+      )
     );
+
+    try {
+      if (supabaseClient?.from && !id.startsWith("p")) {
+        await supabaseClient
+          .from("posts")
+          .update({ likes_count: nextLikes })
+          .eq("id", id);
+      }
+    } catch {}
   };
 
   const toggleSave = (id: string) => {
     setPosts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, saved: !p.saved } : p))
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const nextSaved = !p.saved;
+        showMessage(nextSaved ? "تم حفظ المنشور" : "تمت إزالة الحفظ");
+        return { ...p, saved: nextSaved };
+      })
     );
   };
 
-  const handleAddQuickPost = () => {
+  const handleAddQuickPost = async () => {
     const text = quickPost.trim();
     if (!text) {
       showMessage("اكتب منشوراً أو فكرة أولاً");
       return;
     }
+
+    const authorDisplay = username || userEmail?.split("@")[0] || "مستخدم KUSHA56";
+    let createdId = `p_${Date.now()}`;
+
+    try {
+      if (supabaseClient?.from) {
+        const { data } = await supabaseClient
+          .from("posts")
+          .insert({
+            author_email: userEmail || "guest@kusha56.app",
+            author_name: authorDisplay,
+            tag: "#KUSHA56",
+            body: text,
+            likes_count: 1,
+            comments_count: 0,
+          })
+          .select()
+          .maybeSingle();
+        if (data?.id) createdId = String(data.id);
+      }
+    } catch {}
+
     const newPost: PostItem = {
-      id: `p_${Date.now()}`,
-      author: userEmail?.split("@")[0] || "مستخدم KUSHA56",
-      tag: "#جديد",
+      id: createdId,
+      author_name: authorDisplay,
+      author_email: userEmail || undefined,
+      tag: "#KUSHA56",
       body: text,
-      likes: 1,
-      comments: 0,
+      likes_count: 1,
+      comments_count: 0,
       liked: true,
       saved: false,
     };
+
     setPosts((prev) => [newPost, ...prev]);
     setQuickPost("");
-    showMessage("تم نشر المنشور في KUSHA56");
+    showMessage("تم نشر المنشور وحفظه في KUSHA56");
   };
 
+  const handleAddStory = async () => {
+    const cleanStory = storyText.trim();
+    if (!cleanStory) {
+      showMessage("اكتب نص القصة أولاً");
+      return;
+    }
+    const authorDisplay = username || userEmail?.split("@")[0] || "قصتك";
+    let storyId = `s_${Date.now()}`;
+
+    try {
+      if (supabaseClient?.from) {
+        const { data } = await supabaseClient
+          .from("stories")
+          .insert({ author_name: authorDisplay, preview: cleanStory })
+          .select()
+          .maybeSingle();
+        if (data?.id) storyId = String(data.id);
+      }
+    } catch {}
+
+    setStories((prev) => [
+      { id: storyId, author_name: authorDisplay, preview: cleanStory },
+      ...prev,
+    ]);
+    setStoryText("");
+    setStoryModalVisible(false);
+    showMessage("تمت إضافة قصتك بنجاح");
+  };
+
+  const handleAddComment = async () => {
+    if (!commentModalPost) return;
+    const cleanComment = commentText.trim();
+    if (!cleanComment) {
+      showMessage("اكتب تعليقاً أولاً");
+      return;
+    }
+
+    const pid = commentModalPost.id;
+    const nextCount = commentModalPost.comments_count + 1;
+
+    setPostComments((prev) => ({
+      ...prev,
+      [pid]: [...(prev[pid] || []), cleanComment],
+    }));
+
+    setPosts((prev) =>
+      prev.map((p) => (p.id === pid ? { ...p, comments_count: nextCount } : p))
+    );
+    setCommentModalPost({ ...commentModalPost, comments_count: nextCount });
+    setCommentText("");
+
+    try {
+      if (supabaseClient?.from && !pid.startsWith("p")) {
+        await supabaseClient
+          .from("posts")
+          .update({ comments_count: nextCount })
+          .eq("id", pid);
+      }
+    } catch {}
+
+    showMessage("تمت إضافة تعليقك");
+  };
+
+  const handleSendMessage = async () => {
+    const cleanMsg = newMessageText.trim();
+    if (!cleanMsg) {
+      showMessage("اكتب رسالة قبل الإرسال");
+      return;
+    }
+    const sender = username || userEmail?.split("@")[0] || "أنت";
+
+    try {
+      if (supabaseClient?.from) {
+        await supabaseClient.from("messages").insert({
+          sender_name: sender,
+          recipient_email: userEmail,
+          content: cleanMsg,
+        });
+      }
+    } catch {}
+
+    setMessages((prev) => [
+      { id: `m_${Date.now()}`, sender_name: sender, content: cleanMsg },
+      ...prev,
+    ]);
+    setNewMessageText("");
+    showMessage("تم إرسال الرسالة");
+  };
+
+  const followedNames = new Set(
+    suggestions.filter((s) => s.followed).map((s) => s.name)
+  );
+
   const filteredPosts = posts.filter((p) => {
+    if (feedTab === "following" && followedNames.size > 0) {
+      if (!followedNames.has(p.author_name) && p.author_email !== userEmail) {
+        return false;
+      }
+    }
     if (!searchQuery.trim()) return true;
     const q = searchQuery.trim().toLowerCase();
     return (
-      p.author.toLowerCase().includes(q) ||
+      p.author_name.toLowerCase().includes(q) ||
       p.body.toLowerCase().includes(q) ||
       p.tag.toLowerCase().includes(q)
     );
@@ -274,26 +586,24 @@ export default function App() {
 
       {userEmail ? (
         <View style={styles.mainShell}>
-          {/* شريط علوي */}
           <View style={styles.topBar}>
             <Text style={styles.brandTitle}>KUSHA56</Text>
             <View style={styles.topActions}>
               <TouchableOpacity
                 style={styles.iconBadge}
-                onPress={() => showMessage("إنشاء قصة أو منشور جديد")}
+                onPress={() => setStoryModalVisible(true)}
               >
-                <Text style={styles.iconBadgeText}>＋</Text>
+                <Text style={styles.iconBadgeText}>＋ قصة</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconBadge}
                 onPress={() => setBottomTab("inbox")}
               >
-                <Text style={styles.iconBadgeText}>💬 7</Text>
+                <Text style={styles.iconBadgeText}>💬 {messages.length}</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* تبويبات الخلاصة العلوية */}
           <View style={styles.feedTabsRow}>
             <TouchableOpacity
               style={[styles.feedTabBtn, feedTab === "for_you" && styles.feedTabActive]}
@@ -326,7 +636,10 @@ export default function App() {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.feedTabBtn, feedTab === "explore" && styles.feedTabActive]}
-              onPress={() => setFeedTab("explore")}
+              onPress={() => {
+                setFeedTab("explore");
+                loadSupabaseData(userEmail);
+              }}
             >
               <Text
                 style={[
@@ -346,7 +659,6 @@ export default function App() {
           >
             {bottomTab === "home" && (
               <>
-                {/* بحث سريع */}
                 <TextInput
                   style={styles.searchInput}
                   placeholder="🔍 ابحث في KUSHA56..."
@@ -355,7 +667,6 @@ export default function App() {
                   onChangeText={setSearchQuery}
                 />
 
-                {/* صندوق منشور سريع */}
                 <View style={styles.composerBox}>
                   <TextInput
                     style={styles.composerInput}
@@ -372,7 +683,6 @@ export default function App() {
                   </TouchableOpacity>
                 </View>
 
-                {/* شريط القصص */}
                 <Text style={styles.sectionTitle}>القصص</Text>
                 <ScrollView
                   horizontal
@@ -381,7 +691,7 @@ export default function App() {
                 >
                   <TouchableOpacity
                     style={styles.myStoryCard}
-                    onPress={() => showMessage("إضافة قصة جديدة إلى KUSHA56")}
+                    onPress={() => setStoryModalVisible(true)}
                   >
                     <View style={styles.storyPlusCircle}>
                       <Text style={styles.storyPlusText}>+</Text>
@@ -389,18 +699,18 @@ export default function App() {
                     <Text style={styles.storyLabel}>قصتك</Text>
                   </TouchableOpacity>
 
-                  <View style={styles.storyCard}>
-                    <Text style={styles.storyAuthor}>فهد الزهراني</Text>
-                    <Text style={styles.storyPreview}>يوميات وسوالف</Text>
-                  </View>
-
-                  <View style={styles.storyCard}>
-                    <Text style={styles.storyAuthor}>مها القحطاني</Text>
-                    <Text style={styles.storyPreview}>لقطات اليوم</Text>
-                  </View>
+                  {stories.map((st) => (
+                    <TouchableOpacity
+                      key={st.id}
+                      style={styles.storyCard}
+                      onPress={() => showMessage(`${st.author_name}: ${st.preview}`)}
+                    >
+                      <Text style={styles.storyAuthor}>{st.author_name}</Text>
+                      <Text style={styles.storyPreview}>{st.preview}</Text>
+                    </TouchableOpacity>
+                  ))}
                 </ScrollView>
 
-                {/* اقتراحات قد تعجبك */}
                 <Text style={styles.sectionTitle}>اقتراحات قد تعجبك</Text>
                 <ScrollView
                   horizontal
@@ -431,18 +741,17 @@ export default function App() {
                   ))}
                 </ScrollView>
 
-                {/* المنشورات */}
                 <Text style={styles.sectionTitle}>الخلاصة</Text>
                 {filteredPosts.map((post) => (
                   <View key={post.id} style={styles.postCard}>
                     <View style={styles.postHeader}>
                       <View style={styles.smallAvatar}>
                         <Text style={styles.smallAvatarText}>
-                          {post.author.slice(0, 1)}
+                          {post.author_name.slice(0, 1)}
                         </Text>
                       </View>
                       <View style={styles.postMeta}>
-                        <Text style={styles.postAuthor}>{post.author}</Text>
+                        <Text style={styles.postAuthor}>{post.author_name}</Text>
                         <Text style={styles.postTag}>{post.tag}</Text>
                       </View>
                     </View>
@@ -455,18 +764,16 @@ export default function App() {
                         onPress={() => toggleLike(post.id)}
                       >
                         <Text style={styles.postActionText}>
-                          {post.liked ? "💜" : "🤍"} {post.likes}
+                          {post.liked ? "💜" : "🤍"} {post.likes_count}
                         </Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
                         style={styles.postActionBtn}
-                        onPress={() =>
-                          showMessage(`التعليقات على منشور ${post.author}`)
-                        }
+                        onPress={() => setCommentModalPost(post)}
                       >
                         <Text style={styles.postActionText}>
-                          💬 {post.comments}
+                          💬 {post.comments_count}
                         </Text>
                       </TouchableOpacity>
 
@@ -512,24 +819,38 @@ export default function App() {
             {bottomTab === "inbox" && (
               <View style={styles.panelCard}>
                 <Text style={styles.panelTitle}>صندوق الوارد والرسائل</Text>
-                <Text style={styles.panelSub}>
-                  لديك رسائل وتنبيهات جديدة داخل KUSHA56.
-                </Text>
-                <View style={styles.msgItem}>
-                  <Text style={styles.postAuthor}>فهد الزهراني</Text>
-                  <Text style={styles.postBody}>أهلاً بك في KUSHA56!</Text>
+                <View style={styles.composerBox}>
+                  <TextInput
+                    style={styles.composerInput}
+                    placeholder="اكتب رسالة جديدة..."
+                    placeholderTextColor="#71717a"
+                    value={newMessageText}
+                    onChangeText={setNewMessageText}
+                  />
+                  <TouchableOpacity
+                    style={styles.composerBtn}
+                    onPress={handleSendMessage}
+                  >
+                    <Text style={styles.composerBtnText}>إرسال</Text>
+                  </TouchableOpacity>
                 </View>
-                <View style={styles.msgItem}>
-                  <Text style={styles.postAuthor}>مها القحطاني</Text>
-                  <Text style={styles.postBody}>تفاعلت مع منشورك الأخير.</Text>
-                </View>
+
+                {messages.map((msg) => (
+                  <View key={msg.id} style={styles.msgItem}>
+                    <Text style={styles.postAuthor}>{msg.sender_name}</Text>
+                    <Text style={styles.postBody}>{msg.content}</Text>
+                  </View>
+                ))}
               </View>
             )}
 
             {bottomTab === "profile" && (
               <View style={styles.panelCard}>
                 <Text style={styles.panelTitle}>الملف الشخصي</Text>
-                <Text style={styles.panelSub}>{userEmail}</Text>
+                <Text style={styles.panelSub}>
+                  {username ? `@${username} • ` : ""}
+                  {userEmail}
+                </Text>
                 <View style={styles.statsRow}>
                   <View style={styles.statBox}>
                     <Text style={styles.statNum}>{posts.length}</Text>
@@ -549,7 +870,6 @@ export default function App() {
             )}
           </ScrollView>
 
-          {/* شريط تنقل سفلي */}
           <View style={styles.bottomBar}>
             <TouchableOpacity
               style={styles.bottomItem}
@@ -675,15 +995,72 @@ export default function App() {
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity
-                onPress={() => showMessage("إنشاء حساب جديد في KUSHA56")}
-              >
+              <TouchableOpacity onPress={() => setMode("signup")}>
                 <Text style={styles.link}>حساب جديد</Text>
               </TouchableOpacity>
             </>
           )}
 
-          {mode !== "login" && (
+          {mode === "signup" && (
+            <>
+              <Text style={styles.subTitle}>إنشاء حساب جديد في KUSHA56</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="اسم المستخدم"
+                placeholderTextColor="#71717a"
+                value={newUsername}
+                onChangeText={setNewUsername}
+                autoCapitalize="none"
+              />
+
+              <TextInput
+                style={styles.input}
+                placeholder="البريد الإلكتروني"
+                placeholderTextColor="#71717a"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+
+              <View style={styles.passwordBox}>
+                <TextInput
+                  style={styles.passwordInput}
+                  placeholder="كلمة المرور (6 أحرف فأكثر)"
+                  placeholderTextColor="#71717a"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                />
+                <TouchableOpacity
+                  style={styles.eyeBtn}
+                  onPress={() => setShowPassword((prev) => !prev)}
+                >
+                  <Text style={styles.eyeText}>{showPassword ? "🙈" : "👁"}</Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.button, loading && styles.buttonDisabled]}
+                onPress={handleSignUp}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#e9d5ff" />
+                ) : (
+                  <Text style={styles.buttonText}>إنشاء الحساب</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => setMode("login")}>
+                <Text style={styles.link}>لدي حساب بالفعل — تسجيل الدخول</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {(mode === "forgot_password" || mode === "forgot_username") && (
             <>
               <Text style={styles.subTitle}>
                 {mode === "forgot_password"
@@ -720,19 +1097,64 @@ export default function App() {
           )}
         </View>
       )}
+
+      <Modal visible={storyModalVisible} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.panelTitle}>إضافة قصة جديدة</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="اكتب محتوى قصتك..."
+              placeholderTextColor="#71717a"
+              value={storyText}
+              onChangeText={setStoryText}
+            />
+            <TouchableOpacity style={styles.button} onPress={handleAddStory}>
+              <Text style={styles.buttonText}>نشر القصة</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setStoryModalVisible(false)}>
+              <Text style={styles.link}>إلغاء</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!commentModalPost} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.panelTitle}>
+              التعليقات ({commentModalPost?.comments_count || 0})
+            </Text>
+            <ScrollView style={styles.commentsList}>
+              {(postComments[commentModalPost?.id || ""] || []).map((c, idx) => (
+                <View key={idx} style={styles.msgItem}>
+                  <Text style={styles.postBody}>{c}</Text>
+                </View>
+              ))}
+            </ScrollView>
+            <TextInput
+              style={styles.input}
+              placeholder="أضف تعليقاً..."
+              placeholderTextColor="#71717a"
+              value={commentText}
+              onChangeText={setCommentText}
+            />
+            <TouchableOpacity style={styles.button} onPress={handleAddComment}>
+              <Text style={styles.buttonText}>إرسال التعليق</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setCommentModalPost(null)}>
+              <Text style={styles.link}>إغلاق</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#090612",
-  },
-  mainShell: {
-    flex: 1,
-    backgroundColor: "#090612",
-  },
+  container: { flex: 1, backgroundColor: "#090612" },
+  mainShell: { flex: 1, backgroundColor: "#090612" },
   topBar: {
     flexDirection: "row-reverse",
     alignItems: "center",
@@ -743,15 +1165,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#1b162b",
   },
-  brandTitle: {
-    color: "#ffffff",
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-  topActions: {
-    flexDirection: "row-reverse",
-    gap: 8,
-  },
+  brandTitle: { color: "#ffffff", fontSize: 20, fontWeight: "bold" },
+  topActions: { flexDirection: "row-reverse", gap: 8 },
   iconBadge: {
     backgroundColor: "#14111f",
     borderWidth: 1,
@@ -760,11 +1175,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  iconBadgeText: {
-    color: "#e9d5ff",
-    fontSize: 13,
-    fontWeight: "600",
-  },
+  iconBadgeText: { color: "#e9d5ff", fontSize: 13, fontWeight: "600" },
   feedTabsRow: {
     flexDirection: "row-reverse",
     justifyContent: "space-around",
@@ -778,24 +1189,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: "transparent",
   },
-  feedTabActive: {
-    borderBottomColor: "#7c3aed",
-  },
-  feedTabText: {
-    color: "#71717a",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  feedTabTextActive: {
-    color: "#ffffff",
-  },
-  scrollContent: {
-    flex: 1,
-  },
-  scrollPadding: {
-    padding: 14,
-    paddingBottom: 24,
-  },
+  feedTabActive: { borderBottomColor: "#7c3aed" },
+  feedTabText: { color: "#71717a", fontSize: 14, fontWeight: "600" },
+  feedTabTextActive: { color: "#ffffff" },
+  scrollContent: { flex: 1 },
+  scrollPadding: { padding: 14, paddingBottom: 24 },
   searchInput: {
     backgroundColor: "#14111f",
     color: "#ffffff",
@@ -832,11 +1230,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  composerBtnText: {
-    color: "#ffffff",
-    fontSize: 13,
-    fontWeight: "700",
-  },
+  composerBtnText: { color: "#ffffff", fontSize: 13, fontWeight: "700" },
   sectionTitle: {
     color: "#e9d5ff",
     fontSize: 15,
@@ -845,9 +1239,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     marginTop: 4,
   },
-  storiesRow: {
-    marginBottom: 14,
-  },
+  storiesRow: { marginBottom: 14 },
   myStoryCard: {
     width: 96,
     height: 128,
@@ -869,16 +1261,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 8,
   },
-  storyPlusText: {
-    color: "#ffffff",
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-  storyLabel: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "600",
-  },
+  storyPlusText: { color: "#ffffff", fontSize: 20, fontWeight: "bold" },
+  storyLabel: { color: "#ffffff", fontSize: 12, fontWeight: "600" },
   storyCard: {
     width: 104,
     height: 128,
@@ -896,14 +1280,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "right",
   },
-  storyPreview: {
-    color: "#d8b4fe",
-    fontSize: 11,
-    textAlign: "right",
-  },
-  suggestionsRow: {
-    marginBottom: 14,
-  },
+  storyPreview: { color: "#d8b4fe", fontSize: 11, textAlign: "right" },
+  suggestionsRow: { marginBottom: 14 },
   suggestionCard: {
     width: 148,
     backgroundColor: "#14111f",
@@ -923,11 +1301,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 8,
   },
-  avatarText: {
-    color: "#ffffff",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
+  avatarText: { color: "#ffffff", fontSize: 18, fontWeight: "bold" },
   suggestionName: {
     color: "#ffffff",
     fontSize: 14,
@@ -948,14 +1322,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     alignItems: "center",
   },
-  followedBtn: {
-    backgroundColor: "#1e293b",
-  },
-  followBtnText: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "700",
-  },
+  followedBtn: { backgroundColor: "#1e293b" },
+  followBtnText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
   postCard: {
     backgroundColor: "#14111f",
     borderRadius: 12,
@@ -978,25 +1346,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginLeft: 10,
   },
-  smallAvatarText: {
-    color: "#ffffff",
-    fontSize: 14,
-    fontWeight: "bold",
-  },
-  postMeta: {
-    flex: 1,
-  },
+  smallAvatarText: { color: "#ffffff", fontSize: 14, fontWeight: "bold" },
+  postMeta: { flex: 1 },
   postAuthor: {
     color: "#ffffff",
     fontSize: 14,
     fontWeight: "700",
     textAlign: "right",
   },
-  postTag: {
-    color: "#a78bfa",
-    fontSize: 12,
-    textAlign: "right",
-  },
+  postTag: { color: "#a78bfa", fontSize: 12, textAlign: "right" },
   postBody: {
     color: "#e4e4e7",
     fontSize: 14,
@@ -1011,13 +1369,8 @@ const styles = StyleSheet.create({
     borderTopColor: "#262138",
     paddingTop: 10,
   },
-  postActionBtn: {
-    paddingHorizontal: 8,
-  },
-  postActionText: {
-    color: "#d4d4d8",
-    fontSize: 13,
-  },
+  postActionBtn: { paddingHorizontal: 8 },
+  postActionText: { color: "#d4d4d8", fontSize: 13 },
   panelCard: {
     backgroundColor: "#14111f",
     borderRadius: 12,
@@ -1030,7 +1383,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
     textAlign: "right",
-    marginBottom: 6,
+    marginBottom: 8,
   },
   panelSub: {
     color: "#a1a1aa",
@@ -1054,11 +1407,7 @@ const styles = StyleSheet.create({
     borderColor: "#262138",
     marginBottom: 10,
   },
-  statsRow: {
-    flexDirection: "row-reverse",
-    gap: 10,
-    marginBottom: 14,
-  },
+  statsRow: { flexDirection: "row-reverse", gap: 10, marginBottom: 14 },
   statBox: {
     flex: 1,
     backgroundColor: "#090612",
@@ -1068,16 +1417,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#262138",
   },
-  statNum: {
-    color: "#e9d5ff",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-  statLabel: {
-    color: "#a1a1aa",
-    fontSize: 12,
-    marginTop: 2,
-  },
+  statNum: { color: "#e9d5ff", fontSize: 18, fontWeight: "bold" },
+  statLabel: { color: "#a1a1aa", fontSize: 12, marginTop: 2 },
   bottomBar: {
     flexDirection: "row-reverse",
     justifyContent: "space-around",
@@ -1087,18 +1428,9 @@ const styles = StyleSheet.create({
     borderTopColor: "#262138",
     paddingVertical: 10,
   },
-  bottomItem: {
-    paddingHorizontal: 6,
-  },
-  bottomText: {
-    color: "#a1a1aa",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  bottomTextActive: {
-    color: "#e9d5ff",
-    fontWeight: "700",
-  },
+  bottomItem: { paddingHorizontal: 6 },
+  bottomText: { color: "#a1a1aa", fontSize: 12, fontWeight: "600" },
+  bottomTextActive: { color: "#e9d5ff", fontWeight: "700" },
   toast: {
     position: "absolute",
     top: 16,
@@ -1122,30 +1454,10 @@ const styles = StyleSheet.create({
     textAlign: "right",
     flex: 1,
   },
-  closeBtn: {
-    color: "#c4b5fd",
-    fontSize: 16,
-    paddingLeft: 8,
-  },
-  form: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 20,
-    width: "100%",
-  },
-  title: {
-    color: "#ffffff",
-    fontSize: 22,
-    fontWeight: "bold",
-    marginBottom: 16,
-    textAlign: "left",
-  },
-  subTitle: {
-    color: "#d8b4fe",
-    fontSize: 14,
-    marginBottom: 12,
-    textAlign: "right",
-  },
+  closeBtn: { color: "#c4b5fd", fontSize: 16, paddingLeft: 8 },
+  form: { flex: 1, justifyContent: "center", paddingHorizontal: 20, width: "100%" },
+  title: { color: "#ffffff", fontSize: 22, fontWeight: "bold", marginBottom: 16, textAlign: "left" },
+  subTitle: { color: "#d8b4fe", fontSize: 14, marginBottom: 12, textAlign: "right" },
   input: {
     backgroundColor: "#14111f",
     color: "#ffffff",
@@ -1173,13 +1485,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     textAlign: "right",
   },
-  eyeBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  eyeText: {
-    fontSize: 16,
-  },
+  eyeBtn: { paddingHorizontal: 12, paddingVertical: 10 },
+  eyeText: { fontSize: 16 },
   button: {
     backgroundColor: "#3b1d6e",
     borderRadius: 8,
@@ -1187,27 +1494,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 6,
   },
-  buttonDisabled: {
-    opacity: 0.65,
-  },
-  buttonText: {
-    color: "#e9d5ff",
-    fontSize: 15,
-    fontWeight: "600",
-  },
+  buttonDisabled: { opacity: 0.65 },
+  buttonText: { color: "#e9d5ff", fontSize: 15, fontWeight: "600" },
   recoveryRow: {
     flexDirection: "row-reverse",
     justifyContent: "space-between",
     marginTop: 14,
   },
-  recoveryLink: {
-    color: "#a78bfa",
-    fontSize: 13,
+  recoveryLink: { color: "#a78bfa", fontSize: 13 },
+  link: { color: "#6b7280", fontSize: 13, textAlign: "center", marginTop: 16 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    justifyContent: "center",
+    padding: 20,
   },
-  link: {
-    color: "#6b7280",
-    fontSize: 13,
-    textAlign: "center",
-    marginTop: 16,
+  modalCard: {
+    backgroundColor: "#14111f",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#7c3aed",
+    padding: 16,
+    maxHeight: "80%",
   },
+  commentsList: { maxHeight: 180, marginBottom: 10 },
 });
