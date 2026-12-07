@@ -1,0 +1,9 @@
+{
+  "name": "KUSHA56",
+  "short_name": "KUSHA56",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090612",
+  "theme_color": "#7c3aed",
+  "orientation": "portrait"
+}
