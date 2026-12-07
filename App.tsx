@@ -44,6 +44,7 @@ export default function App() {
 
   const [tab, setTab] = useState<Tab>("home");
   const [filter, setFilter] = useState<"all" | "images" | "videos">("all");
+  const [profileSubTab, setProfileSubTab] = useState<"all" | "media" | "saved">("all");
   const [storyNote, setStoryNote] = useState("");
   const [search, setSearch] = useState("");
   const [friendSearch, setFriendSearch] = useState("");
@@ -55,7 +56,13 @@ export default function App() {
   const [postText, setPostText] = useState("");
   const [messages, setMessages] = useState<Msg[]>([]);
   const [msgText, setMsgText] = useState("");
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+
+  const [editingProfile, setEditingProfile] = useState(false);
   const [nameInput, setNameInput] = useState("");
+  const [bioInput, setBioInput] = useState("مبدع على KUSHA56 • أحب الأفكار السريعة");
+  const [cityInput, setCityInput] = useState("المدينة المنورة");
+  const [bubbleInput, setBubbleInput] = useState("الشاي أم القهوة؟");
   const [live, setLive] = useState(false);
 
   const [callMode, setCallMode] = useState<CallMode>(null);
@@ -84,7 +91,11 @@ export default function App() {
 
   useEffect(() => {
     if (!session) return;
-    setNameInput(session.user.user_metadata?.display_name || activeName);
+    const meta = session.user.user_metadata || {};
+    setNameInput(meta.display_name || activeName);
+    if (meta.bio) setBioInput(meta.bio);
+    if (meta.city) setCityInput(meta.city);
+    if (meta.bubble) setBubbleInput(meta.bubble);
     syncAll(session.user.id);
 
     const ch = supabase
@@ -180,6 +191,10 @@ export default function App() {
     await supabase.from("posts").update({ likes: nextLikes }).eq("id", item.id);
   };
 
+  const toggleSave = (id: string) => {
+    setSavedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   const deletePost = async (id: string) => {
     await supabase.from("posts").delete().eq("id", id);
     setPosts((prev) => prev.filter((p) => p.id !== id));
@@ -262,14 +277,25 @@ export default function App() {
     }
   };
 
-  const saveName = async () => {
-    const next = nameInput.trim();
-    if (!next) return;
-    const { data } = await supabase.auth.updateUser({ data: { display_name: next } });
+  const saveProfile = async () => {
+    const nextName = nameInput.trim() || activeName;
+    const nextBio = bioInput.trim();
+    const nextCity = cityInput.trim();
+    const nextBubble = bubbleInput.trim();
+
+    const { data } = await supabase.auth.updateUser({
+      data: {
+        display_name: nextName,
+        bio: nextBio,
+        city: nextCity,
+        bubble: nextBubble,
+      },
+    });
     if (data?.session) setSession(data.session);
-    await supabase.from("posts").update({ author_name: next }).eq("handle", activeHandle);
-    setPosts((prev) => prev.map((p) => (p.handle === activeHandle ? { ...p, author_name: next } : p)));
-    Alert.alert("تم", "تم تحديث الاسم");
+    await supabase.from("posts").update({ author_name: nextName }).eq("handle", activeHandle);
+    setPosts((prev) => prev.map((p) => (p.handle === activeHandle ? { ...p, author_name: nextName } : p)));
+    setEditingProfile(false);
+    Alert.alert("تم", "تم حفظ بيانات الملف الشخصي");
   };
 
   if (loading) return <View style={s.center}><Text style={s.txt}>KUSHA56...</Text></View>;
@@ -315,15 +341,29 @@ export default function App() {
       )
     : messages;
 
+  const myPosts = posts.filter((p) => p.handle === activeHandle);
+  const myLikesCount = myPosts.reduce((acc, p) => acc + (p.likes || 0), 0);
+  const profileGridPosts =
+    profileSubTab === "media"
+      ? myPosts.filter((p) => p.content.includes("صورة") || p.content.includes("فيديو"))
+      : profileSubTab === "saved"
+      ? posts.filter((p) => savedIds.includes(p.id))
+      : myPosts;
+
   const renderPost = (item: Post, canDelete = false) => (
     <View key={item.id} style={s.card}>
       <View style={s.rowBetween}>
         <Text style={s.author}>{item.author_name} <Text style={s.handle}>{item.handle}</Text></Text>
-        {canDelete && (
-          <TouchableOpacity style={s.delBtn} onPress={() => deletePost(item.id)}>
-            <Text style={s.delTxt}>حذف</Text>
+        <View style={s.row}>
+          <TouchableOpacity onPress={() => toggleSave(item.id)}>
+            <Text style={s.handle}>{savedIds.includes(item.id) ? "محفوظ ✓" : "حفظ"}</Text>
           </TouchableOpacity>
-        )}
+          {canDelete && (
+            <TouchableOpacity style={s.delBtn} onPress={() => deletePost(item.id)}>
+              <Text style={s.delTxt}>حذف</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
       <Text style={s.txt}>{item.content}</Text>
       {item.content.includes("صورة") && <View style={s.mediaBox}><Text style={s.mediaTxt}>🖼️ صورة</Text></View>}
@@ -499,18 +539,72 @@ export default function App() {
 
         {tab === "profile" && (
           <>
-            <View style={s.card}>
-              <View style={s.rowBetween}>
-                <Text style={s.brand}>{activeName}</Text>
-                <TouchableOpacity style={s.delBtn} onPress={() => supabase.auth.signOut()}><Text style={s.delTxt}>خروج</Text></TouchableOpacity>
+            <View style={s.hybridCard}>
+              <View style={s.coverBanner}>
+                <TouchableOpacity style={s.delBtn} onPress={() => supabase.auth.signOut()}>
+                  <Text style={s.delTxt}>خروج</Text>
+                </TouchableOpacity>
               </View>
-              <Text style={s.handle}>{activeHandle} • {session.user.email}</Text>
+
+              <View style={s.profileCenterBlock}>
+                {!!bubbleInput && <View style={s.bubbleTag}><Text style={s.bubbleTxt}>{bubbleInput}</Text></View>}
+                <View style={s.bigAvatar}><Text style={s.bigAvatarTxt}>{avatarChar}</Text></View>
+                <Text style={s.brand}>{activeName}</Text>
+                <Text style={s.handle}>{activeHandle} • {session.user.email}</Text>
+                <Text style={s.txt}>{bioInput}</Text>
+              </View>
+
+              <View style={s.statsStrip}>
+                <View style={s.statCol}><Text style={s.statNum}>{myPosts.length}</Text><Text style={s.handle}>منشوراتي</Text></View>
+                <View style={s.statCol}><Text style={s.statNum}>{friendIds.length}</Text><Text style={s.handle}>أصدقاء</Text></View>
+                <View style={s.statCol}><Text style={s.statNum}>{myLikesCount}</Text><Text style={s.handle}>إعجابات</Text></View>
+              </View>
+
               <View style={s.row}>
-                <TextInput style={[s.inp, s.flex1]} value={nameInput} onChangeText={setNameInput} />
-                <TouchableOpacity style={s.btn} onPress={saveName}><Text style={s.btnTxt}>حفظ</Text></TouchableOpacity>
+                <TouchableOpacity style={[s.btn, s.flex1]} onPress={() => setEditingProfile((e) => !e)}>
+                  <Text style={s.btnTxt}>{editingProfile ? "إغلاق التعديل" : "تعديل الملف الشخصي"}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.chipOn, s.flex1]} onPress={() => { setTab("home"); setAttach("live"); }}>
+                  <Text style={s.btnTxt}>+ إضافة إلى القصة</Text>
+                </TouchableOpacity>
+              </View>
+
+              {editingProfile && (
+                <View style={s.editBox}>
+                  <TextInput style={s.inp} placeholder="الاسم الظاهر" placeholderTextColor="#7c7596" value={nameInput} onChangeText={setNameInput} />
+                  <TextInput style={s.inp} placeholder="السيرة الذاتية" placeholderTextColor="#7c7596" value={bioInput} onChangeText={setBioInput} />
+                  <TextInput style={s.inp} placeholder="المدينة" placeholderTextColor="#7c7596" value={cityInput} onChangeText={setCityInput} />
+                  <TextInput style={s.inp} placeholder="فقاعة الحالة أعلى الصورة" placeholderTextColor="#7c7596" value={bubbleInput} onChangeText={setBubbleInput} />
+                  <TouchableOpacity style={s.btn} onPress={saveProfile}><Text style={s.btnTxt}>حفظ التعديلات</Text></TouchableOpacity>
+                </View>
+              )}
+
+              <View style={s.detailsBox}>
+                <Text style={s.author}>التفاصيل الشخصية</Text>
+                <Text style={s.handle}>📍 {cityInput || "السعودية"}</Text>
+                <Text style={s.handle}>🪪 {activeHandle}</Text>
               </View>
             </View>
-            {posts.filter((p) => p.handle === activeHandle).map((p) => renderPost(p, true))}
+
+            <View style={s.row}>
+              {(
+                [
+                  ["all", "الكل"],
+                  ["media", "الوسائط"],
+                  ["saved", "المحفوظات"],
+                ] as const
+              ).map(([k, lbl]) => (
+                <TouchableOpacity key={k} style={[s.chip, profileSubTab === k && s.chipOn]} onPress={() => setProfileSubTab(k)}>
+                  <Text style={s.txt}>{lbl}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {profileGridPosts.length === 0 ? (
+              <View style={s.card}><Text style={s.handle}>لا توجد عناصر في هذا القسم حالياً.</Text></View>
+            ) : (
+              profileGridPosts.map((p) => renderPost(p, p.handle === activeHandle))
+            )}
           </>
         )}
       </ScrollView>
@@ -546,7 +640,7 @@ const s = StyleSheet.create({
   avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#7c3aed", justifyContent: "center", alignItems: "center" },
   inp: { backgroundColor: "#14111d", color: "#f4f2ff", borderWidth: 1, borderColor: "#2c2342", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   flex1: { flex: 1 },
-  btn: { backgroundColor: "#7c3aed", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, justifyContent: "center" },
+  btn: { backgroundColor: "#7c3aed", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, justifyContent: "center", alignItems: "center" },
   btnTxt: { color: "#fff", fontWeight: "700", fontSize: 12 },
   link: { color: "#a78bfa", textAlign: "center", fontWeight: "700", fontSize: 13 },
   stories: { maxHeight: 74, marginBottom: 4 },
@@ -557,7 +651,7 @@ const s = StyleSheet.create({
   row: { flexDirection: "row", gap: 8, alignItems: "center" },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   chip: { backgroundColor: "#1e182e", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  chipOn: { backgroundColor: "#7c3aed", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  chipOn: { backgroundColor: "#7c3aed", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, justifyContent: "center", alignItems: "center" },
   author: { color: "#f4f2ff", fontWeight: "700" },
   handle: { color: "#8e86ab", fontSize: 12 },
   txt: { color: "#ede9fe", fontSize: 13 },
@@ -569,6 +663,18 @@ const s = StyleSheet.create({
   delTxt: { color: "#fda4af", fontWeight: "700", fontSize: 12 },
   callBox: { backgroundColor: "#181329", padding: 12, alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: "#352754" },
   vidWrap: { width: 280, height: 150, borderRadius: 12, overflow: "hidden", backgroundColor: "#000" },
+  hybridCard: { backgroundColor: "#14111d", borderWidth: 1, borderColor: "#241d36", borderRadius: 16, overflow: "hidden", gap: 10, paddingBottom: 12 },
+  coverBanner: { height: 76, backgroundColor: "#29184d", padding: 10, alignItems: "flex-end" },
+  profileCenterBlock: { alignItems: "center", paddingHorizontal: 14, gap: 4, marginTop: -34 },
+  bubbleTag: { backgroundColor: "#1f1930", borderWidth: 1, borderColor: "#4c1d95", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginBottom: 4 },
+  bubbleTxt: { color: "#e9d5ff", fontSize: 11, fontWeight: "700" },
+  bigAvatar: { width: 66, height: 66, borderRadius: 33, backgroundColor: "#7c3aed", borderWidth: 3, borderColor: "#14111d", justifyContent: "center", alignItems: "center" },
+  bigAvatarTxt: { color: "#ffffff", fontSize: 24, fontWeight: "800" },
+  statsStrip: { flexDirection: "row", justifyContent: "space-around", paddingVertical: 8, marginHorizontal: 12, backgroundColor: "#0e0c15", borderRadius: 10 },
+  statCol: { alignItems: "center", gap: 2 },
+  statNum: { color: "#f4f2ff", fontWeight: "800", fontSize: 14 },
+  editBox: { paddingHorizontal: 12, gap: 8 },
+  detailsBox: { marginHorizontal: 12, padding: 10, backgroundColor: "#0e0c15", borderRadius: 10, gap: 4 },
   nav: { flexDirection: "row", backgroundColor: "#14111d", borderTopWidth: 1, borderTopColor: "#241d36", paddingVertical: 8 },
   navBtn: { flex: 1, alignItems: "center" },
   navTxt: { color: "#8e86ab", fontSize: 11, fontWeight: "600" },
