@@ -25,10 +25,15 @@ type Mode = "login" | "signup" | "forgot_password" | "forgot_username";
 type FeedTab = "for_you" | "following" | "explore";
 type BottomTab = "home" | "friends" | "inbox" | "profile";
 
-interface SuggestionItem {
+interface FriendProfile {
   id: string;
   name: string;
+  handle: string;
   mutual: string;
+  bio: string;
+  postsCount: number;
+  followersCount: string;
+  followingCount: number;
   followed: boolean;
 }
 
@@ -53,24 +58,55 @@ interface PostItem {
 interface MessageItem {
   id: string;
   sender_name: string;
+  peer_name?: string;
   content: string;
 }
 
-const INITIAL_SUGGESTIONS: SuggestionItem[] = [
-  { id: "1", name: "سالم العتيبي", mutual: "3 أصدقاء مشتركين", followed: false },
-  { id: "2", name: "نورة الشهري", mutual: "5 أصدقاء مشتركين", followed: false },
-  { id: "3", name: "طارق الدوسري", mutual: "صديق مشترك واحد", followed: false },
+const INITIAL_FRIENDS: FriendProfile[] = [
+  {
+    id: "1",
+    name: "سالم العتيبي",
+    handle: "@salem_k56",
+    mutual: "3 أصدقاء مشتركين",
+    bio: "محتوى يومي، تقنية، وتصوير سريع في KUSHA56.",
+    postsCount: 84,
+    followersCount: "12.4 ألف",
+    followingCount: 310,
+    followed: false,
+  },
+  {
+    id: "2",
+    name: "نورة الشهري",
+    handle: "@noura_sa",
+    mutual: "5 أصدقاء مشتركين",
+    bio: "تصميم، أفكار إبداعية، وتنسيق يومي على KUSHA56.",
+    postsCount: 142,
+    followersCount: "28.9 ألف",
+    followingCount: 420,
+    followed: false,
+  },
+  {
+    id: "3",
+    name: "طارق الدوسري",
+    handle: "@tareq_56",
+    mutual: "صديق مشترك واحد",
+    bio: "سوالف وتغطيات وسفر • أهلاً بالجميع.",
+    postsCount: 63,
+    followersCount: "9.1 ألف",
+    followingCount: 195,
+    followed: false,
+  },
 ];
 
 const INITIAL_STORIES: StoryItem[] = [
-  { id: "s1", author_name: "فهد الزهراني", preview: "يوميات وسوالف" },
-  { id: "s2", author_name: "مها القحطاني", preview: "لقطات اليوم" },
+  { id: "s1", author_name: "سالم العتيبي", preview: "يوميات وسوالف" },
+  { id: "s2", author_name: "نورة الشهري", preview: "لقطات اليوم" },
 ];
 
 const INITIAL_POSTS: PostItem[] = [
   {
     id: "p1",
-    author_name: "فهد الزهراني",
+    author_name: "سالم العتيبي",
     tag: "#KUSHA56 #مجتمع",
     body: "أهلاً بالجميع في النسخة الجديدة من KUSHA56، شاركونا يومياتكم وأفكاركم هنا.",
     likes_count: 128,
@@ -80,7 +116,7 @@ const INITIAL_POSTS: PostItem[] = [
   },
   {
     id: "p2",
-    author_name: "مها القحطاني",
+    author_name: "نورة الشهري",
     tag: "#قصص #تفاعل",
     body: "تجربة واجهة داكنة مريحة للعين مع وصول سريع للقصص والرسائل والاقتراحات.",
     likes_count: 84,
@@ -91,8 +127,18 @@ const INITIAL_POSTS: PostItem[] = [
 ];
 
 const INITIAL_MESSAGES: MessageItem[] = [
-  { id: "m1", sender_name: "فهد الزهراني", content: "أهلاً بك في KUSHA56!" },
-  { id: "m2", sender_name: "مها القحطاني", content: "تفاعلت مع منشورك الأخير." },
+  {
+    id: "m1",
+    sender_name: "سالم العتيبي",
+    peer_name: "سالم العتيبي",
+    content: "أهلاً بك في KUSHA56! كيف الأمور اليوم؟",
+  },
+  {
+    id: "m2",
+    sender_name: "نورة الشهري",
+    peer_name: "نورة الشهري",
+    content: "تفاعلت مع منشورك الأخير، يعطيك العافية.",
+  },
 ];
 
 export default function App() {
@@ -111,7 +157,11 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [quickPost, setQuickPost] = useState("");
 
-  const [suggestions, setSuggestions] = useState<SuggestionItem[]>(INITIAL_SUGGESTIONS);
+  const [friends, setFriends] = useState<FriendProfile[]>(INITIAL_FRIENDS);
+  const [selectedFriend, setSelectedFriend] = useState<FriendProfile | null>(null);
+  const [chatPeerName, setChatPeerName] = useState<string | null>(null);
+  const [callType, setCallType] = useState<"audio" | "video" | null>(null);
+
   const [stories, setStories] = useState<StoryItem[]>(INITIAL_STORIES);
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
   const [messages, setMessages] = useState<MessageItem[]>(INITIAL_MESSAGES);
@@ -151,6 +201,31 @@ export default function App() {
     setNotice(msg);
     setVisible(true);
     slideAnim.setValue(-80);
+  };
+
+  const openFriendPageByName = (name: string) => {
+    const found = friends.find((f) => f.name === name);
+    if (found) {
+      setSelectedFriend(found);
+      return;
+    }
+    const cleanHandle = name.replace(/\s+/g, "_").toLowerCase();
+    setSelectedFriend({
+      id: `custom_${Date.now()}`,
+      name,
+      handle: `@${cleanHandle}`,
+      mutual: "صديق مشترك",
+      bio: `صفحة ${name} الشخصية داخل KUSHA56.`,
+      postsCount: 24,
+      followersCount: "1.8 ألف",
+      followingCount: 112,
+      followed: false,
+    });
+  };
+
+  const openChatWithPeer = (peerName: string) => {
+    setSelectedFriend(null);
+    setChatPeerName(peerName);
   };
 
   const loadSupabaseData = async (activeEmail: string) => {
@@ -210,12 +285,13 @@ export default function App() {
         .from("messages")
         .select("*")
         .order("created_at", { ascending: false })
-        .limit(20);
+        .limit(30);
       if (Array.isArray(dbMessages) && dbMessages.length > 0) {
         setMessages(
           dbMessages.map((m: any) => ({
             id: String(m.id),
             sender_name: m.sender_name || "KUSHA56",
+            peer_name: m.recipient_email || m.sender_name || "سالم العتيبي",
             content: m.content || "",
           }))
         );
@@ -363,23 +439,29 @@ export default function App() {
     }
   };
 
-  const toggleFollow = async (id: string) => {
-    const target = suggestions.find((s) => s.id === id);
-    if (!target) return;
-    const nextState = !target.followed;
-
-    setSuggestions((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, followed: nextState } : item))
+  const toggleFollow = async (targetName: string) => {
+    let nextState = false;
+    setFriends((prev) =>
+      prev.map((item) => {
+        if (item.name !== targetName) return item;
+        nextState = !item.followed;
+        return { ...item, followed: nextState };
+      })
     );
+    if (selectedFriend && selectedFriend.name === targetName) {
+      setSelectedFriend((prev) =>
+        prev ? { ...prev, followed: !prev.followed } : null
+      );
+    }
     showMessage(
-      nextState ? `تمت متابعة ${target.name}` : `تم إلغاء متابعة ${target.name}`
+      nextState ? `تمت متابعة ${targetName}` : `تم إلغاء متابعة ${targetName}`
     );
 
     try {
       if (supabaseClient?.from && userEmail && nextState) {
         await supabaseClient.from("follows").upsert({
           follower_email: userEmail,
-          target_name: target.name,
+          target_name: targetName,
         });
       }
     } catch {}
@@ -389,7 +471,9 @@ export default function App() {
     const post = posts.find((p) => p.id === id);
     if (!post) return;
     const nextLiked = !post.liked;
-    const nextLikes = nextLiked ? post.likes_count + 1 : Math.max(0, post.likes_count - 1);
+    const nextLikes = nextLiked
+      ? post.likes_count + 1
+      : Math.max(0, post.likes_count - 1);
 
     setPosts((prev) =>
       prev.map((p) =>
@@ -526,26 +610,32 @@ export default function App() {
     showMessage("تمت إضافة تعليقك");
   };
 
-  const handleSendMessage = async () => {
+  const handleSendMessage = async (peerName?: string) => {
     const cleanMsg = newMessageText.trim();
     if (!cleanMsg) {
       showMessage("اكتب رسالة قبل الإرسال");
       return;
     }
     const sender = username || userEmail?.split("@")[0] || "أنت";
+    const targetPeer = peerName || chatPeerName || "سالم العتيبي";
 
     try {
       if (supabaseClient?.from) {
         await supabaseClient.from("messages").insert({
           sender_name: sender,
-          recipient_email: userEmail,
+          recipient_email: targetPeer,
           content: cleanMsg,
         });
       }
     } catch {}
 
     setMessages((prev) => [
-      { id: `m_${Date.now()}`, sender_name: sender, content: cleanMsg },
+      {
+        id: `m_${Date.now()}`,
+        sender_name: sender,
+        peer_name: targetPeer,
+        content: cleanMsg,
+      },
       ...prev,
     ]);
     setNewMessageText("");
@@ -553,7 +643,7 @@ export default function App() {
   };
 
   const followedNames = new Set(
-    suggestions.filter((s) => s.followed).map((s) => s.name)
+    friends.filter((f) => f.followed).map((f) => f.name)
   );
 
   const filteredPosts = posts.filter((p) => {
@@ -570,6 +660,15 @@ export default function App() {
       p.tag.toLowerCase().includes(q)
     );
   });
+
+  const peerMessages = chatPeerName
+    ? messages.filter(
+        (m) =>
+          m.sender_name === chatPeerName ||
+          m.peer_name === chatPeerName ||
+          m.sender_name === (username || userEmail?.split("@")[0] || "أنت")
+      )
+    : messages;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -597,7 +696,7 @@ export default function App() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconBadge}
-                onPress={() => setBottomTab("inbox")}
+                onPress={() => setChatPeerName("سالم العتيبي")}
               >
                 <Text style={styles.iconBadgeText}>💬 {messages.length}</Text>
               </TouchableOpacity>
@@ -703,7 +802,7 @@ export default function App() {
                     <TouchableOpacity
                       key={st.id}
                       style={styles.storyCard}
-                      onPress={() => showMessage(`${st.author_name}: ${st.preview}`)}
+                      onPress={() => openFriendPageByName(st.author_name)}
                     >
                       <Text style={styles.storyAuthor}>{st.author_name}</Text>
                       <Text style={styles.storyPreview}>{st.preview}</Text>
@@ -717,21 +816,26 @@ export default function App() {
                   showsHorizontalScrollIndicator={false}
                   style={styles.suggestionsRow}
                 >
-                  {suggestions.map((item) => (
+                  {friends.map((item) => (
                     <View key={item.id} style={styles.suggestionCard}>
-                      <View style={styles.avatarCircle}>
-                        <Text style={styles.avatarText}>
-                          {item.name.slice(0, 1)}
-                        </Text>
-                      </View>
-                      <Text style={styles.suggestionName}>{item.name}</Text>
-                      <Text style={styles.suggestionMutual}>{item.mutual}</Text>
+                      <TouchableOpacity
+                        style={styles.centerAlign}
+                        onPress={() => setSelectedFriend(item)}
+                      >
+                        <View style={styles.avatarCircle}>
+                          <Text style={styles.avatarText}>
+                            {item.name.slice(0, 1)}
+                          </Text>
+                        </View>
+                        <Text style={styles.suggestionName}>{item.name}</Text>
+                        <Text style={styles.suggestionMutual}>{item.mutual}</Text>
+                      </TouchableOpacity>
                       <TouchableOpacity
                         style={[
                           styles.followBtn,
                           item.followed && styles.followedBtn,
                         ]}
-                        onPress={() => toggleFollow(item.id)}
+                        onPress={() => toggleFollow(item.name)}
                       >
                         <Text style={styles.followBtnText}>
                           {item.followed ? "متابَع" : "متابعة"}
@@ -744,7 +848,10 @@ export default function App() {
                 <Text style={styles.sectionTitle}>الخلاصة</Text>
                 {filteredPosts.map((post) => (
                   <View key={post.id} style={styles.postCard}>
-                    <View style={styles.postHeader}>
+                    <TouchableOpacity
+                      style={styles.postHeader}
+                      onPress={() => openFriendPageByName(post.author_name)}
+                    >
                       <View style={styles.smallAvatar}>
                         <Text style={styles.smallAvatarText}>
                           {post.author_name.slice(0, 1)}
@@ -754,7 +861,7 @@ export default function App() {
                         <Text style={styles.postAuthor}>{post.author_name}</Text>
                         <Text style={styles.postTag}>{post.tag}</Text>
                       </View>
-                    </View>
+                    </TouchableOpacity>
 
                     <Text style={styles.postBody}>{post.body}</Text>
 
@@ -794,23 +901,33 @@ export default function App() {
             {bottomTab === "friends" && (
               <View style={styles.panelCard}>
                 <Text style={styles.panelTitle}>الأصدقاء والمتابعة</Text>
-                {suggestions.map((item) => (
+                {friends.map((item) => (
                   <View key={item.id} style={styles.friendRow}>
-                    <View>
+                    <TouchableOpacity onPress={() => setSelectedFriend(item)}>
                       <Text style={styles.suggestionName}>{item.name}</Text>
-                      <Text style={styles.suggestionMutual}>{item.mutual}</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[
-                        styles.followBtn,
-                        item.followed && styles.followedBtn,
-                      ]}
-                      onPress={() => toggleFollow(item.id)}
-                    >
-                      <Text style={styles.followBtnText}>
-                        {item.followed ? "متابَع" : "متابعة"}
+                      <Text style={styles.suggestionMutual}>
+                        {item.handle} • {item.mutual}
                       </Text>
                     </TouchableOpacity>
+                    <View style={styles.friendRowActions}>
+                      <TouchableOpacity
+                        style={styles.smallChatBtn}
+                        onPress={() => openChatWithPeer(item.name)}
+                      >
+                        <Text style={styles.smallChatBtnText}>مراسلة</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.followBtnCompact,
+                          item.followed && styles.followedBtn,
+                        ]}
+                        onPress={() => toggleFollow(item.name)}
+                      >
+                        <Text style={styles.followBtnText}>
+                          {item.followed ? "متابَع" : "متابعة"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 ))}
               </View>
@@ -818,28 +935,21 @@ export default function App() {
 
             {bottomTab === "inbox" && (
               <View style={styles.panelCard}>
-                <Text style={styles.panelTitle}>صندوق الوارد والرسائل</Text>
-                <View style={styles.composerBox}>
-                  <TextInput
-                    style={styles.composerInput}
-                    placeholder="اكتب رسالة جديدة..."
-                    placeholderTextColor="#71717a"
-                    value={newMessageText}
-                    onChangeText={setNewMessageText}
-                  />
+                <Text style={styles.panelTitle}>سجل الرسائل والمحادثات</Text>
+                {friends.map((f) => (
                   <TouchableOpacity
-                    style={styles.composerBtn}
-                    onPress={handleSendMessage}
+                    key={f.id}
+                    style={styles.friendRow}
+                    onPress={() => openChatWithPeer(f.name)}
                   >
-                    <Text style={styles.composerBtnText}>إرسال</Text>
+                    <View>
+                      <Text style={styles.suggestionName}>{f.name}</Text>
+                      <Text style={styles.suggestionMutual}>
+                        اضغط لفتح الدردشة والاتصال
+                      </Text>
+                    </View>
+                    <Text style={styles.chatArrow}>💬 📞 📹</Text>
                   </TouchableOpacity>
-                </View>
-
-                {messages.map((msg) => (
-                  <View key={msg.id} style={styles.msgItem}>
-                    <Text style={styles.postAuthor}>{msg.sender_name}</Text>
-                    <Text style={styles.postBody}>{msg.content}</Text>
-                  </View>
                 ))}
               </View>
             )}
@@ -858,7 +968,7 @@ export default function App() {
                   </View>
                   <View style={styles.statBox}>
                     <Text style={styles.statNum}>
-                      {suggestions.filter((s) => s.followed).length}
+                      {friends.filter((s) => s.followed).length}
                     </Text>
                     <Text style={styles.statLabel}>متابَعة</Text>
                   </View>
@@ -1098,6 +1208,174 @@ export default function App() {
         </View>
       )}
 
+      {/* صفحة الصديق */}
+      <Modal visible={!!selectedFriend} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.profileTopHeader}>
+              <View style={styles.largeAvatar}>
+                <Text style={styles.largeAvatarText}>
+                  {selectedFriend?.name.slice(0, 1) || "ص"}
+                </Text>
+              </View>
+              <View style={styles.profileStatsRow}>
+                <View style={styles.miniStat}>
+                  <Text style={styles.statNum}>{selectedFriend?.postsCount || 0}</Text>
+                  <Text style={styles.statLabel}>منشورات</Text>
+                </View>
+                <View style={styles.miniStat}>
+                  <Text style={styles.statNum}>
+                    {selectedFriend?.followersCount || "0"}
+                  </Text>
+                  <Text style={styles.statLabel}>المتابعون</Text>
+                </View>
+                <View style={styles.miniStat}>
+                  <Text style={styles.statNum}>
+                    {selectedFriend?.followingCount || 0}
+                  </Text>
+                  <Text style={styles.statLabel}>متابعة</Text>
+                </View>
+              </View>
+            </View>
+
+            <Text style={styles.panelTitle}>{selectedFriend?.name}</Text>
+            <Text style={styles.postTag}>{selectedFriend?.handle}</Text>
+            <Text style={styles.panelSub}>{selectedFriend?.bio}</Text>
+
+            <View style={styles.profileActionButtons}>
+              <TouchableOpacity
+                style={[
+                  styles.profileActionBtn,
+                  selectedFriend?.followed && styles.followedBtn,
+                ]}
+                onPress={() =>
+                  selectedFriend && toggleFollow(selectedFriend.name)
+                }
+              >
+                <Text style={styles.followBtnText}>
+                  {selectedFriend?.followed ? "متابَع" : "متابعة"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.profileSecondaryBtn}
+                onPress={() =>
+                  selectedFriend && openChatWithPeer(selectedFriend.name)
+                }
+              >
+                <Text style={styles.buttonText}>مراسلة</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.profileCallBtn}
+                onPress={() => {
+                  if (!selectedFriend) return;
+                  const peer = selectedFriend.name;
+                  setSelectedFriend(null);
+                  setChatPeerName(peer);
+                  setCallType("audio");
+                }}
+              >
+                <Text style={styles.buttonText}>📞 اتصال</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.sectionTitle}>منشورات الصديق</Text>
+            <View style={styles.gridRow}>
+              <View style={styles.gridTile}>
+                <Text style={styles.gridTileText}>لقطة مميزة #1</Text>
+              </View>
+              <View style={styles.gridTile}>
+                <Text style={styles.gridTileText}>لقطة مميزة #2</Text>
+              </View>
+              <View style={styles.gridTile}>
+                <Text style={styles.gridTileText}>لقطة مميزة #3</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity onPress={() => setSelectedFriend(null)}>
+              <Text style={styles.link}>إغلاق صفحة الصديق</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* سجل الرسائل والمكالمات داخل الدردشة */}
+      <Modal visible={!!chatPeerName} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.chatHeader}>
+              <Text style={styles.chatTitle}>{chatPeerName}</Text>
+              <View style={styles.chatCallGroup}>
+                <TouchableOpacity
+                  style={styles.callIconBtn}
+                  onPress={() => setCallType("audio")}
+                >
+                  <Text style={styles.callIconText}>📞</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.callIconBtn}
+                  onPress={() => setCallType("video")}
+                >
+                  <Text style={styles.callIconText}>📹</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {callType && (
+              <View style={styles.activeCallBanner}>
+                <Text style={styles.activeCallText}>
+                  {callType === "video"
+                    ? `📹 مكالمة فيديو جارية مع ${chatPeerName}...`
+                    : `📞 اتصال صوتي جاري مع ${chatPeerName}...`}
+                </Text>
+                <TouchableOpacity
+                  style={styles.endCallBtn}
+                  onPress={() => setCallType(null)}
+                >
+                  <Text style={styles.endCallText}>إنهاء</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <ScrollView style={styles.chatHistoryList}>
+              {peerMessages.map((m) => (
+                <View key={m.id} style={styles.msgItem}>
+                  <Text style={styles.postTag}>{m.sender_name}</Text>
+                  <Text style={styles.postBody}>{m.content}</Text>
+                </View>
+              ))}
+            </ScrollView>
+
+            <View style={styles.composerBox}>
+              <TextInput
+                style={styles.composerInput}
+                placeholder="اكتب رسالة في الدردشة..."
+                placeholderTextColor="#71717a"
+                value={newMessageText}
+                onChangeText={setNewMessageText}
+              />
+              <TouchableOpacity
+                style={styles.composerBtn}
+                onPress={() => handleSendMessage(chatPeerName || undefined)}
+              >
+                <Text style={styles.composerBtnText}>إرسال</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => {
+                setCallType(null);
+                setChatPeerName(null);
+              }}
+            >
+              <Text style={styles.link}>إغلاق الدردشة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* نافذة إضافة قصة */}
       <Modal visible={storyModalVisible} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
@@ -1119,6 +1397,7 @@ export default function App() {
         </View>
       </Modal>
 
+      {/* نافذة التعليقات */}
       <Modal visible={!!commentModalPost} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
@@ -1155,6 +1434,7 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#090612" },
   mainShell: { flex: 1, backgroundColor: "#090612" },
+  centerAlign: { alignItems: "center" },
   topBar: {
     flexDirection: "row-reverse",
     alignItems: "center",
@@ -1214,7 +1494,7 @@ const styles = StyleSheet.create({
     borderColor: "#262138",
     paddingHorizontal: 10,
     paddingVertical: 6,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   composerInput: {
     flex: 1,
@@ -1306,20 +1586,27 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 14,
     fontWeight: "700",
-    textAlign: "center",
+    textAlign: "right",
   },
   suggestionMutual: {
     color: "#a1a1aa",
     fontSize: 11,
-    textAlign: "center",
+    textAlign: "right",
     marginTop: 3,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   followBtn: {
     width: "100%",
     backgroundColor: "#3b1d6e",
     borderRadius: 8,
     paddingVertical: 7,
+    alignItems: "center",
+  },
+  followBtnCompact: {
+    backgroundColor: "#3b1d6e",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     alignItems: "center",
   },
   followedBtn: { backgroundColor: "#1e293b" },
@@ -1383,13 +1670,13 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
     textAlign: "right",
-    marginBottom: 8,
+    marginBottom: 6,
   },
   panelSub: {
     color: "#a1a1aa",
     fontSize: 13,
     textAlign: "right",
-    marginBottom: 14,
+    marginBottom: 12,
   },
   friendRow: {
     flexDirection: "row-reverse",
@@ -1399,13 +1686,22 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#262138",
   },
+  friendRowActions: { flexDirection: "row-reverse", gap: 6 },
+  smallChatBtn: {
+    backgroundColor: "#262138",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  smallChatBtnText: { color: "#e9d5ff", fontSize: 12, fontWeight: "600" },
+  chatArrow: { color: "#a78bfa", fontSize: 14 },
   msgItem: {
     backgroundColor: "#090612",
     borderRadius: 8,
-    padding: 12,
+    padding: 10,
     borderWidth: 1,
     borderColor: "#262138",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   statsRow: { flexDirection: "row-reverse", gap: 10, marginBottom: 14 },
   statBox: {
@@ -1417,8 +1713,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#262138",
   },
-  statNum: { color: "#e9d5ff", fontSize: 18, fontWeight: "bold" },
-  statLabel: { color: "#a1a1aa", fontSize: 12, marginTop: 2 },
+  statNum: { color: "#e9d5ff", fontSize: 17, fontWeight: "bold" },
+  statLabel: { color: "#a1a1aa", fontSize: 11, marginTop: 2 },
   bottomBar: {
     flexDirection: "row-reverse",
     justifyContent: "space-around",
@@ -1502,20 +1798,122 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   recoveryLink: { color: "#a78bfa", fontSize: 13 },
-  link: { color: "#6b7280", fontSize: 13, textAlign: "center", marginTop: 16 },
+  link: { color: "#6b7280", fontSize: 13, textAlign: "center", marginTop: 14 },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0,0,0,0.8)",
     justifyContent: "center",
-    padding: 20,
+    padding: 16,
   },
   modalCard: {
     backgroundColor: "#14111f",
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: "#7c3aed",
     padding: 16,
-    maxHeight: "80%",
+    maxHeight: "88%",
   },
+  profileTopHeader: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  largeAvatar: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "#7c3aed",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  largeAvatarText: { color: "#ffffff", fontSize: 24, fontWeight: "bold" },
+  profileStatsRow: { flexDirection: "row-reverse", gap: 8, flex: 1, marginRight: 10 },
+  miniStat: {
+    flex: 1,
+    backgroundColor: "#090612",
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#262138",
+  },
+  profileActionButtons: {
+    flexDirection: "row-reverse",
+    gap: 8,
+    marginBottom: 14,
+  },
+  profileActionBtn: {
+    flex: 1,
+    backgroundColor: "#7c3aed",
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  profileSecondaryBtn: {
+    flex: 1,
+    backgroundColor: "#262138",
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  profileCallBtn: {
+    backgroundColor: "#3b1d6e",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  gridRow: { flexDirection: "row-reverse", gap: 8, marginBottom: 8 },
+  gridTile: {
+    flex: 1,
+    height: 76,
+    backgroundColor: "#090612",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#262138",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 6,
+  },
+  gridTileText: { color: "#c4b5fd", fontSize: 11, textAlign: "center" },
+  chatHeader: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderBottomWidth: 1,
+    borderBottomColor: "#262138",
+    paddingBottom: 10,
+    marginBottom: 10,
+  },
+  chatTitle: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
+  chatCallGroup: { flexDirection: "row-reverse", gap: 8 },
+  callIconBtn: {
+    backgroundColor: "#3b1d6e",
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  callIconText: { fontSize: 15 },
+  activeCallBanner: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#1f1235",
+    borderColor: "#7c3aed",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  activeCallText: { color: "#e9d5ff", fontSize: 12, fontWeight: "600", flex: 1, textAlign: "right" },
+  endCallBtn: {
+    backgroundColor: "#991b1b",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  endCallText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
+  chatHistoryList: { maxHeight: 220, marginBottom: 10 },
   commentsList: { maxHeight: 180, marginBottom: 10 },
 });
