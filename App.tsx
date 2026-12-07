@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   SafeAreaView,
   View,
@@ -9,6 +9,7 @@ import {
   StyleSheet,
   StatusBar,
   Alert,
+  Platform,
 } from "react-native";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
@@ -20,6 +21,7 @@ interface PostRow {
   content: string;
   likes: number;
   created_at: string;
+  liked_by_me?: boolean;
 }
 
 interface MessageRow {
@@ -28,6 +30,8 @@ interface MessageRow {
   body: string;
   created_at: string;
 }
+
+type CallMode = "voice" | "video" | null;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -38,11 +42,21 @@ export default function App() {
   const [displayName, setDisplayName] = useState("");
   const [submittingAuth, setSubmittingAuth] = useState(false);
 
-  const [tab, setTab] = useState<"feed" | "messages">("feed");
+  const [tab, setTab] = useState<"feed" | "messages">("messages");
   const [posts, setPosts] = useState<PostRow[]>([]);
   const [postText, setPostText] = useState("");
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [messageText, setMessageText] = useState("");
+  const [likingIds, setLikingIds] = useState<string[]>([]);
+
+  const [activeCall, setActiveCall] = useState<CallMode>(null);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
+
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -63,11 +77,163 @@ export default function App() {
 
   useEffect(() => {
     if (!session) return;
-    loadPosts();
+    loadPosts(session.user.id);
     loadMessages();
   }, [session]);
 
-  const loadPosts = async () => {
+  useEffect(() => {
+    if (!activeCall) {
+      setCallSeconds(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setCallSeconds((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [activeCall]);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || !localVideoRef.current || !mediaStreamRef.current) {
+      return;
+    }
+    localVideoRef.current.srcObject = mediaStreamRef.current;
+  }, [activeCall, isCameraOff, facingMode]);
+
+  const stopMediaStream = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    if (Platform.OS === "web" && localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
+  };
+
+  const startCall = async (mode: "voice" | "video") => {
+    stopMediaStream();
+    setIsMuted(false);
+    setIsCameraOff(mode === "voice");
+
+    if (
+      Platform.OS === "web" &&
+      typeof navigator !== "undefined" &&
+      navigator.mediaDevices?.getUserMedia
+    ) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: mode === "video" ? { facingMode } : false,
+        });
+        mediaStreamRef.current = stream;
+      } catch (err: any) {
+        Alert.alert(
+          "تنبيه الجهاز",
+          "تعذر الوصول للكاميرا أو الميكروفون، تم فتح شاشة المكالمة بوضع المعاينة."
+        );
+      }
+    }
+
+    setActiveCall(mode);
+
+    const callLabel =
+      mode === "video" ? "📹 بدأ مكالمة فيديو" : "📞 بدأ مكالمة هاتفية";
+    await supabase
+      .from("messages")
+      .insert([{ sender: activeName, body: callLabel }])
+      .select()
+      .single()
+      .then(({ data }) => {
+        if (data) setMessages((prev) => [...prev, data]);
+      });
+  };
+
+  const endCall = async () => {
+    const mode = activeCall;
+    const duration = formatDuration(callSeconds);
+    stopMediaStream();
+    setActiveCall(null);
+
+    if (mode) {
+      const endLabel =
+        mode === "video"
+          ? `📹 انتهت مكالمة الفيديو (${duration})`
+          : `📞 انتهت المكالمة الهاتفية (${duration})`;
+      const { data } = await supabase
+        .from("messages")
+        .insert([{ sender: activeName, body: endLabel }])
+        .select()
+        .single();
+      if (data) setMessages((prev) => [...prev, data]);
+    }
+  };
+
+  const toggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = !nextMuted;
+      });
+    }
+  };
+
+  const toggleCamera = async () => {
+    if (activeCall !== "video") return;
+    const nextOff = !isCameraOff;
+    setIsCameraOff(nextOff);
+
+    if (mediaStreamRef.current) {
+      const existingVideo = mediaStreamRef.current.getVideoTracks();
+      if (existingVideo.length > 0) {
+        existingVideo.forEach((t) => {
+          t.enabled = !nextOff;
+        });
+      } else if (!nextOff && Platform.OS === "web" && navigator.mediaDevices?.getUserMedia) {
+        try {
+          const camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode },
+            audio: false,
+          });
+          camStream.getVideoTracks().forEach((track) => {
+            mediaStreamRef.current?.addTrack(track);
+          });
+          if (localVideoRef.current) {
+            localVideoRef.current.srcObject = mediaStreamRef.current;
+          }
+        } catch {}
+      }
+    }
+  };
+
+  const switchCameraFacing = async () => {
+    if (activeCall !== "video") return;
+    const nextFacing = facingMode === "user" ? "environment" : "user";
+    setFacingMode(nextFacing);
+
+    if (Platform.OS === "web" && navigator.mediaDevices?.getUserMedia) {
+      try {
+        stopMediaStream();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: !isMuted,
+          video: isCameraOff ? false : { facingMode: nextFacing },
+        });
+        mediaStreamRef.current = stream;
+        if (localVideoRef.current) {
+          localVideoRef.current.srcObject = stream;
+        }
+      } catch {}
+    }
+  };
+
+  const formatDuration = (sec: number) => {
+    const mins = Math.floor(sec / 60)
+      .toString()
+      .padStart(2, "0");
+    const rem = (sec % 60).toString().padStart(2, "0");
+    return `${mins}:${rem}`;
+  };
+
+  const loadPosts = async (userId?: string) => {
     const { data, error } = await supabase
       .from("posts")
       .select("*")
@@ -76,7 +242,28 @@ export default function App() {
       console.error("LOAD POSTS ERROR:", error);
       return;
     }
-    if (data) setPosts(data);
+    if (!data) return;
+
+    let likedSet = new Set<string>();
+    const activeUserId = userId ?? session?.user?.id;
+
+    if (activeUserId) {
+      const { data: likesRows, error: likesError } = await supabase
+        .from("post_likes")
+        .select("post_id")
+        .eq("user_id", activeUserId);
+
+      if (!likesError && likesRows) {
+        likedSet = new Set(likesRows.map((r) => String(r.post_id)));
+      }
+    }
+
+    const enriched: PostRow[] = data.map((row) => ({
+      ...row,
+      liked_by_me: likedSet.has(String(row.id)),
+    }));
+
+    setPosts(enriched);
   };
 
   const loadMessages = async () => {
@@ -130,6 +317,8 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    stopMediaStream();
+    setActiveCall(null);
     await supabase.auth.signOut();
   };
 
@@ -163,17 +352,58 @@ export default function App() {
       return;
     }
     if (data) {
-      setPosts((prev) => [data, ...prev]);
+      setPosts((prev) => [{ ...data, liked_by_me: false }, ...prev]);
       setPostText("");
     }
   };
 
   const toggleLike = async (item: PostRow) => {
-    const nextLikes = item.likes + 1;
+    if (likingIds.includes(item.id)) return;
+    setLikingIds((prev) => [...prev, item.id]);
+
+    const currentlyLiked = Boolean(item.liked_by_me);
+    const nextLiked = !currentlyLiked;
+    const nextLikes = Math.max(0, (item.likes ?? 0) + (nextLiked ? 1 : -1));
+
     setPosts((prev) =>
-      prev.map((p) => (p.id === item.id ? { ...p, likes: nextLikes } : p))
+      prev.map((p) =>
+        p.id === item.id ? { ...p, likes: nextLikes, liked_by_me: nextLiked } : p
+      )
     );
-    await supabase.from("posts").update({ likes: nextLikes }).eq("id", item.id);
+
+    try {
+      const userId = session?.user?.id;
+      if (userId) {
+        if (nextLiked) {
+          await supabase
+            .from("post_likes")
+            .insert([{ post_id: item.id, user_id: userId }]);
+        } else {
+          await supabase
+            .from("post_likes")
+            .delete()
+            .eq("post_id", item.id)
+            .eq("user_id", userId);
+        }
+      }
+
+      const { error: updatePostError } = await supabase
+        .from("posts")
+        .update({ likes: nextLikes })
+        .eq("id", item.id);
+
+      if (updatePostError) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === item.id
+              ? { ...p, likes: item.likes, liked_by_me: currentlyLiked }
+              : p
+          )
+        );
+      }
+    } finally {
+      setLikingIds((prev) => prev.filter((id) => id !== item.id));
+    }
   };
 
   const sendMessage = async () => {
@@ -280,12 +510,74 @@ export default function App() {
       <View style={styles.header}>
         <View>
           <Text style={styles.brand}>KUSHA56</Text>
-          <Text style={styles.userBadge}>{activeName} • {activeHandle}</Text>
+          <Text style={styles.userBadge}>
+            {activeName} • {activeHandle}
+          </Text>
         </View>
         <TouchableOpacity style={styles.logoutBtn} onPress={handleSignOut}>
           <Text style={styles.logoutText}>خروج</Text>
         </TouchableOpacity>
       </View>
+
+      {activeCall && (
+        <View style={styles.callOverlay}>
+          <Text style={styles.callBadge}>
+            {activeCall === "video" ? "مكالمة فيديو نشطة" : "مكالمة هاتفية نشطة"}
+          </Text>
+          <Text style={styles.callTimer}>{formatDuration(callSeconds)}</Text>
+
+          {Platform.OS === "web" && activeCall === "video" && !isCameraOff ? (
+            <View style={styles.videoBox}>
+              {React.createElement("video", {
+                ref: localVideoRef,
+                autoPlay: true,
+                playsInline: true,
+                muted: true,
+                style: {
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  borderRadius: 14,
+                },
+              })}
+            </View>
+          ) : (
+            <View style={styles.avatarCallCircle}>
+              <Text style={styles.avatarCallText}>
+                {activeName.slice(0, 2).toUpperCase()}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.callControls}>
+            <TouchableOpacity style={styles.ctrlBtn} onPress={toggleMute}>
+              <Text style={styles.ctrlText}>
+                {isMuted ? "إلغاء الكتم" : "كتم الصوت"}
+              </Text>
+            </TouchableOpacity>
+
+            {activeCall === "video" && (
+              <>
+                <TouchableOpacity style={styles.ctrlBtn} onPress={toggleCamera}>
+                  <Text style={styles.ctrlText}>
+                    {isCameraOff ? "تشغيل الكاميرا" : "إيقاف الكاميرا"}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.ctrlBtn}
+                  onPress={switchCameraFacing}
+                >
+                  <Text style={styles.ctrlText}>قلب الكاميرا</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
+            <TouchableOpacity style={styles.endCallBtn} onPress={endCall}>
+              <Text style={styles.endCallText}>إنهاء المكالمة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {tab === "feed" ? (
         <View style={styles.body}>
@@ -308,11 +600,25 @@ export default function App() {
             renderItem={({ item }) => (
               <View style={styles.card}>
                 <Text style={styles.author}>
-                  {item.author_name} <Text style={styles.handle}>{item.handle}</Text>
+                  {item.author_name}{" "}
+                  <Text style={styles.handle}>{item.handle}</Text>
                 </Text>
                 <Text style={styles.content}>{item.content}</Text>
-                <TouchableOpacity onPress={() => toggleLike(item)}>
-                  <Text style={styles.like}>♥ {item.likes}</Text>
+                <TouchableOpacity
+                  style={[
+                    styles.likeBtn,
+                    item.liked_by_me && styles.likeBtnActive,
+                  ]}
+                  onPress={() => toggleLike(item)}
+                >
+                  <Text
+                    style={[
+                      styles.like,
+                      item.liked_by_me && styles.likeActive,
+                    ]}
+                  >
+                    {item.liked_by_me ? "♥" : "♡"} {item.likes}
+                  </Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -320,6 +626,24 @@ export default function App() {
         </View>
       ) : (
         <View style={styles.body}>
+          <View style={styles.callBar}>
+            <Text style={styles.callBarTitle}>غرفة الرسائل المباشرة</Text>
+            <View style={styles.callBarActions}>
+              <TouchableOpacity
+                style={styles.voiceBtn}
+                onPress={() => startCall("voice")}
+              >
+                <Text style={styles.callActionText}>📞 هاتفية</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.videoBtn}
+                onPress={() => startCall("video")}
+              >
+                <Text style={styles.callActionText}>📹 فيديو</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           <FlatList
             data={messages}
             keyExtractor={(item) => item.id}
@@ -421,7 +745,83 @@ const styles = StyleSheet.create({
   },
   logoutText: { color: "#f85149", fontSize: 12, fontWeight: "700" },
   body: { flex: 1, padding: 12 },
-  composer: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  callBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#161b22",
+    borderWidth: 1,
+    borderColor: "#30363d",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  callBarTitle: { color: "#e6edf3", fontWeight: "700", fontSize: 13 },
+  callBarActions: { flexDirection: "row", gap: 8 },
+  voiceBtn: {
+    backgroundColor: "#1f6feb",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  videoBtn: {
+    backgroundColor: "#238636",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  callActionText: { color: "#ffffff", fontWeight: "700", fontSize: 12 },
+  callOverlay: {
+    backgroundColor: "#161b22",
+    borderBottomWidth: 1,
+    borderBottomColor: "#30363d",
+    padding: 14,
+    alignItems: "center",
+    gap: 10,
+  },
+  callBadge: { color: "#58a6ff", fontWeight: "700", fontSize: 14 },
+  callTimer: { color: "#e6edf3", fontWeight: "800", fontSize: 20 },
+  videoBox: {
+    width: "100%",
+    maxWidth: 420,
+    height: 210,
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: "#010409",
+  },
+  avatarCallCircle: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: "#21262d",
+    borderWidth: 2,
+    borderColor: "#58a6ff",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  avatarCallText: { color: "#e6edf3", fontSize: 24, fontWeight: "800" },
+  callControls: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 8,
+  },
+  ctrlBtn: {
+    backgroundColor: "#21262d",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  ctrlText: { color: "#e6edf3", fontSize: 12, fontWeight: "700" },
+  endCallBtn: {
+    backgroundColor: "#da3633",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  endCallText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
+  composer: { flexDirection: "row", gap: 8, marginBottom: 12, marginTop: 6 },
   input: {
     flex: 1,
     backgroundColor: "#161b22",
@@ -451,7 +851,21 @@ const styles = StyleSheet.create({
   author: { color: "#e6edf3", fontWeight: "700" },
   handle: { color: "#8b949e", fontWeight: "400" },
   content: { color: "#e6edf3", fontSize: 14 },
-  like: { color: "#ff7b72", fontWeight: "700", marginTop: 4 },
+  likeBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: "#21262d",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginTop: 4,
+  },
+  likeBtnActive: {
+    backgroundColor: "#3d161b",
+    borderWidth: 1,
+    borderColor: "#f85149",
+  },
+  like: { color: "#8b949e", fontWeight: "700" },
+  likeActive: { color: "#ff7b72" },
   msgCard: {
     backgroundColor: "#161b22",
     borderWidth: 1,
