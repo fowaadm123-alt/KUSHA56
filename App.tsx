@@ -59,13 +59,20 @@ export default function App() {
     const trimmed = newPost.trim();
     if (!trimmed) return;
     setNewPost("");
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("posts")
-      .insert([{ author_name: "مستخدم KUSHA56", handle: "@member", content: trimmed, likes: 0 }])
+      .insert([{ author_name: "مبدع KUSHA56", handle: "@member", content: trimmed, likes: 0 }])
       .select()
       .single();
-
-    if (data) setPosts((prev) => [data, ...prev]);
+    if (error) {
+      console.error("POST ERROR:", error);
+      alert("خطأ في النشر: " + error.message);
+      return;
+    }
+    if (data) {
+      setPosts((prev) => [data, ...prev]);
+      setPostText("");
+    }
   };
 
   const toggleLike = async (item: PostRow) => {
