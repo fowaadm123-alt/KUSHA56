@@ -23,14 +23,15 @@ type Post = {
 };
 
 type Msg = { id: string; sender: string; body: string };
+type Member = { id: string; name: string; handle: string; note: string };
 type Tab = "home" | "search" | "friends" | "messages" | "profile";
 type CallMode = "voice" | "video" | null;
 
-const STORIES = [
-  { id: "1", name: "فؤاد", note: "جديد على KUSHA56" },
-  { id: "2", name: "ليلى", note: "تصميم داكن" },
-  { id: "3", name: "سالم", note: "بث مباشر" },
-  { id: "4", name: "سارة", note: "لقطات اليوم" },
+const MEMBERS: Member[] = [
+  { id: "1", name: "فؤاد", handle: "@fowaad", note: "جديد على KUSHA56" },
+  { id: "2", name: "ليلى", handle: "@layla", note: "تصميم داكن" },
+  { id: "3", name: "سالم", handle: "@salem", note: "بث مباشر" },
+  { id: "4", name: "سارة", handle: "@sara_m", note: "لقطات اليوم" },
 ];
 
 export default function App() {
@@ -45,6 +46,9 @@ export default function App() {
   const [filter, setFilter] = useState<"all" | "images" | "videos">("all");
   const [storyNote, setStoryNote] = useState("");
   const [search, setSearch] = useState("");
+  const [friendSearch, setFriendSearch] = useState("");
+  const [friendIds, setFriendIds] = useState<string[]>(["1", "2"]);
+  const [chatTarget, setChatTarget] = useState<Member | null>(null);
   const [attach, setAttach] = useState<"none" | "image" | "video" | "live">("none");
 
   const [posts, setPosts] = useState<Post[]>([]);
@@ -181,16 +185,29 @@ export default function App() {
     setPosts((prev) => prev.filter((p) => p.id !== id));
   };
 
+  const toggleFriend = (id: string) => {
+    setFriendIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const openPrivateChat = (member: Member) => {
+    if (!friendIds.includes(member.id)) {
+      setFriendIds((prev) => [...prev, member.id]);
+    }
+    setChatTarget(member);
+    setTab("messages");
+  };
+
   const sendMsg = async () => {
     if (!msgText.trim()) return;
-    const body = msgText.trim();
+    const prefix = chatTarget ? `[إلى ${chatTarget.handle}] ` : "";
+    const body = `${prefix}${msgText.trim()}`;
     setMsgText("");
     const { data } = await supabase
       .from("messages")
       .insert([{ sender: activeName, body }])
       .select()
       .single();
-    if (data) setMessages((prev) => [...prev, data]);
+    if (data) setMessages((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
   };
 
   const stopCallMedia = () => {
@@ -211,9 +228,15 @@ export default function App() {
       } catch {}
     }
     setCallMode(mode);
+    const targetTxt = chatTarget ? ` مع ${chatTarget.handle}` : "";
     const { data } = await supabase
       .from("messages")
-      .insert([{ sender: activeName, body: mode === "video" ? "📹 بدأ مكالمة فيديو" : "📞 بدأ مكالمة هاتفية" }])
+      .insert([
+        {
+          sender: activeName,
+          body: mode === "video" ? `📹 بدأ مكالمة فيديو${targetTxt}` : `📞 بدأ مكالمة هاتفية${targetTxt}`,
+        },
+      ])
       .select()
       .single();
     if (data) setMessages((prev) => [...prev, data]);
@@ -224,9 +247,15 @@ export default function App() {
     stopCallMedia();
     setCallMode(null);
     if (mode) {
+      const targetTxt = chatTarget ? ` مع ${chatTarget.handle}` : "";
       const { data } = await supabase
         .from("messages")
-        .insert([{ sender: activeName, body: mode === "video" ? "📹 انتهت مكالمة الفيديو" : "📞 انتهت المكالمة الهاتفية" }])
+        .insert([
+          {
+            sender: activeName,
+            body: mode === "video" ? `📹 انتهت مكالمة الفيديو${targetTxt}` : `📞 انتهت المكالمة الهاتفية${targetTxt}`,
+          },
+        ])
         .select()
         .single();
       if (data) setMessages((prev) => [...prev, data]);
@@ -272,6 +301,20 @@ export default function App() {
     return true;
   });
 
+  const matchedMembers = MEMBERS.filter((m) => {
+    const q = friendSearch.trim().toLowerCase();
+    if (!q) return true;
+    return m.name.toLowerCase().includes(q) || m.handle.toLowerCase().includes(q);
+  });
+
+  const visibleMessages = chatTarget
+    ? messages.filter(
+        (m) =>
+          m.body.includes(chatTarget.handle) ||
+          m.sender.toLowerCase().includes(chatTarget.name.toLowerCase())
+      )
+    : messages;
+
   const renderPost = (item: Post, canDelete = false) => (
     <View key={item.id} style={s.card}>
       <View style={s.rowBetween}>
@@ -303,7 +346,10 @@ export default function App() {
 
       {callMode && (
         <View style={s.callBox}>
-          <Text style={s.link}>{callMode === "video" ? "مكالمة فيديو نشطة" : "مكالمة هاتفية نشطة"}</Text>
+          <Text style={s.link}>
+            {callMode === "video" ? "مكالمة فيديو نشطة" : "مكالمة هاتفية نشطة"}
+            {chatTarget ? ` (${chatTarget.name})` : ""}
+          </Text>
           {Platform.OS === "web" && callMode === "video" && !camOff && (
             <View style={s.vidWrap}>
               {React.createElement("video", { ref: videoRef, autoPlay: true, playsInline: true, muted: true, style: { width: "100%", height: "100%", objectFit: "cover" } })}
@@ -331,7 +377,7 @@ export default function App() {
         {tab === "home" && (
           <>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.stories}>
-              {STORIES.map((st) => (
+              {MEMBERS.map((st) => (
                 <TouchableOpacity key={st.id} style={s.story} onPress={() => setStoryNote(storyNote === st.note ? "" : `${st.name}: ${st.note}`)}>
                   <View style={s.ring}><Text style={s.storyTxt}>{st.name.charAt(0)}</Text></View>
                   <Text style={s.handle}>{st.name}</Text>
@@ -373,31 +419,79 @@ export default function App() {
           </>
         )}
 
-        {tab === "friends" &&
-          STORIES.map((m) => (
-            <View key={m.id} style={[s.card, s.rowBetween]}>
-              <Text style={s.txt}>{m.name} • {m.note}</Text>
-              <TouchableOpacity style={s.btn} onPress={() => setTab("messages")}><Text style={s.btnTxt}>مراسلة</Text></TouchableOpacity>
-            </View>
-          ))}
+        {tab === "friends" && (
+          <>
+            <TextInput
+              style={s.inp}
+              placeholder="ابحث عن صديق بالاسم أو @handle..."
+              placeholderTextColor="#7c7596"
+              value={friendSearch}
+              onChangeText={setFriendSearch}
+            />
+            <Text style={s.handle}>أصدقاؤك: {friendIds.length}</Text>
+            {matchedMembers.map((m) => {
+              const isFriend = friendIds.includes(m.id);
+              return (
+                <View key={m.id} style={[s.card, s.rowBetween]}>
+                  <View>
+                    <Text style={s.author}>{m.name} <Text style={s.handle}>{m.handle}</Text></Text>
+                    <Text style={s.handle}>{m.note}</Text>
+                  </View>
+                  <View style={s.row}>
+                    <TouchableOpacity style={isFriend ? s.chip : s.chipOn} onPress={() => toggleFriend(m.id)}>
+                      <Text style={s.btnTxt}>{isFriend ? "صديق ✓" : "إضافة"}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.btn} onPress={() => openPrivateChat(m)}>
+                      <Text style={s.btnTxt}>خاص</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </>
+        )}
 
         {tab === "messages" && (
           <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.stories}>
+              <TouchableOpacity
+                style={[s.chip, !chatTarget && s.chipOn]}
+                onPress={() => setChatTarget(null)}
+              >
+                <Text style={s.btnTxt}>العامة</Text>
+              </TouchableOpacity>
+              {MEMBERS.filter((m) => friendIds.includes(m.id)).map((f) => (
+                <TouchableOpacity
+                  key={f.id}
+                  style={[s.chip, chatTarget?.id === f.id && s.chipOn]}
+                  onPress={() => setChatTarget(f)}
+                >
+                  <Text style={s.btnTxt}>{f.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
             <View style={[s.card, s.rowBetween]}>
-              <Text style={s.txt}>الرسائل المباشرة</Text>
+              <Text style={s.txt}>{chatTarget ? `دردشة خاصة: ${chatTarget.name} (${chatTarget.handle})` : "الدردشة العامة"}</Text>
               <View style={s.row}>
                 <TouchableOpacity style={s.chipOn} onPress={() => startCall("voice")}><Text style={s.btnTxt}>📞 هاتفية</Text></TouchableOpacity>
                 <TouchableOpacity style={s.btn} onPress={() => startCall("video")}><Text style={s.btnTxt}>📹 فيديو</Text></TouchableOpacity>
               </View>
             </View>
-            {messages.map((m) => (
+            {visibleMessages.map((m) => (
               <View key={m.id} style={s.card}>
                 <Text style={s.link}>{m.sender}</Text>
                 <Text style={s.txt}>{m.body}</Text>
               </View>
             ))}
             <View style={s.row}>
-              <TextInput style={[s.inp, s.flex1]} placeholder="اكتب رسالة..." placeholderTextColor="#7c7596" value={msgText} onChangeText={setMsgText} />
+              <TextInput
+                style={[s.inp, s.flex1]}
+                placeholder={chatTarget ? `رسالة خاصة لـ ${chatTarget.name}...` : "اكتب رسالة..."}
+                placeholderTextColor="#7c7596"
+                value={msgText}
+                onChangeText={setMsgText}
+              />
               <TouchableOpacity style={s.btn} onPress={sendMsg}><Text style={s.btnTxt}>إرسال</Text></TouchableOpacity>
             </View>
           </>
