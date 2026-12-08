@@ -471,8 +471,13 @@ export default function App() {
               </View>
             </View>
             {callType && callRoomUrl && (
-              
-            )}
+                  <View style={styles.activeCallBanner}>
+                    <Text style={styles.activeCallText}>{callType === "video" ? "KUSHA56 • 📹 " + (callPeerName || chatPeerName || "مكالمة") : "KUSHA56 • 📞 " + (callPeerName || chatPeerName || "مكالمة")}</Text>
+                    <TouchableOpacity style={styles.endCallBtn} onPress={() => { setCallType(null); setCallRoomUrl(null); setCallPeerName(null); }}>
+                      <Text style={styles.endCallText}>إنهاء</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
             <ScrollView style={styles.chatHistoryList}>{peerMessages.map((m) => (<View key={m.id} style={styles.msgItem}><Text style={styles.postTag}>{m.sender_name}</Text><Text style={styles.postBody}>{m.content}</Text></View>))}</ScrollView>
             <View style={styles.composerBox}>
               <TextInput style={styles.composerInput} placeholder="اكتب رسالة..." placeholderTextColor="#71717a" value={newMessageText} onChangeText={setNewMessageText} />
