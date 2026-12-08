@@ -402,6 +402,21 @@ export default function App() {
     const authorDisplay = displayName || username || "مستخدم KUSHA56";
     setPosts((prev) => [{ id: `p_${Date.now()}`, author_name: authorDisplay, author_email: userEmail || undefined, tag: "#KUSHA56", body: text, likes_count: 1, comments_count: 0, liked: true, saved: false }, ...prev]);
     setQuickPost(""); showMessage("تم نشر المنشور");
+    try {
+      if (typeof supabase !== "undefined" && supabase && typeof supabase.from === "function") {
+        await supabase.from("posts").insert([{
+          author_name: (typeof authorDisplay !== "undefined" && authorDisplay) || (typeof displayName !== "undefined" && displayName) || (typeof username !== "undefined" && username) || "مستخدم KUSHA56",
+          author_email: (typeof userEmail !== "undefined" && userEmail) || null,
+          tag: (typeof selectedTag !== "undefined" && selectedTag) || "#KUSHA56",
+          body: (typeof postText !== "undefined" ? postText : "") || "",
+          likes_count: 0,
+          comments_count: 0
+        }]);
+        if (typeof loadSupabaseData === "function" && typeof userEmail !== "undefined" && userEmail) {
+          await loadSupabaseData(userEmail);
+        }
+      }
+    } catch (_) {}
   };
 
   const handleAddStory = () => {
