@@ -61,6 +61,7 @@ export default function App() {
   const [callType, setCallType] = useState<"audio" | "video" | null>(null);
   const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);
   const [liveRoomUrl, setLiveRoomUrl] = useState<string | null>(null);
+  const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
   const [notice, setNotice] = useState("");
   const [visible, setVisible] = useState(false);
   const slideAnim = useRef(new Animated.Value(-80)).current;
@@ -111,6 +112,26 @@ export default function App() {
       }
     } catch {}
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handler = (e: any) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (installPromptEvent?.prompt) {
+      installPromptEvent.prompt();
+      const choice = await installPromptEvent.userChoice.catch(() => null);
+      if (choice?.outcome === "accepted") setInstallPromptEvent(null);
+      return;
+    }
+    showMessage("للتثبيت: في Chrome اضغط ⋮ ثم (تثبيت التطبيق) — وفي iPhone اضغط مشاركة ثم (إضافة إلى الشاشة الرئيسية)");
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -273,6 +294,7 @@ export default function App() {
           <View style={styles.topBar}>
             <Text style={styles.brandTitle}>KUSHA56</Text>
             <View style={styles.topActions}>
+              <TouchableOpacity style={styles.iconBadge} onPress={handleInstallApp}><Text style={styles.iconBadgeText}>📲 تثبيت</Text></TouchableOpacity>
               <TouchableOpacity style={styles.iconBadge} onPress={startLiveStream}><Text style={styles.iconBadgeText}>🔴 بث مباشر</Text></TouchableOpacity>
               <TouchableOpacity style={styles.iconBadge} onPress={() => setStoryModalVisible(true)}><Text style={styles.iconBadgeText}>＋ قصة</Text></TouchableOpacity>
               <TouchableOpacity style={styles.iconBadge} onPress={() => setChatPeerName("سالم العتيبي")}><Text style={styles.iconBadgeText}>💬 {messages.length}</Text></TouchableOpacity>
@@ -375,6 +397,7 @@ export default function App() {
       ) : (
         <View style={styles.form}>
           <Text style={styles.title}>KUSHA56</Text>
+          <TouchableOpacity style={styles.iconBadge} onPress={handleInstallApp}><Text style={styles.iconBadgeText}>📲 تثبيت التطبيق على جهازك</Text></TouchableOpacity>
           {mode === "login" && (
             <>
               <TextInput style={styles.input} placeholder="البريد الإلكتروني" placeholderTextColor="#71717a" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
