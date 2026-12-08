@@ -33,6 +33,26 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<"home" | "friends" | "inbox" | "profile">("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
+  useEffect(() => {
+    const syncCurrentUser = async () => {
+      try {
+        const cleanEmail = (userEmail || "").trim().toLowerCase();
+        const cleanName = (displayName || username || "").trim();
+        const rawUser = username || cleanName;
+        const cleanHandle = rawUser ? (rawUser.startsWith("@") ? rawUser : "@" + rawUser) : "";
+        if (!cleanName && !cleanEmail) return;
+        await supabase.from("profiles").upsert({
+          id: cleanEmail || cleanHandle || cleanName,
+          name: cleanName || cleanHandle,
+          username: rawUser.replace(/^@/, ""),
+          handle: cleanHandle || ("@" + rawUser.replace(/\s+/g, "_")),
+          email: cleanEmail || null,
+          bio: bio || ""
+        }, { onConflict: "id" });
+      } catch (_) {}
+    };
+    syncCurrentUser();
+  }, [displayName, username, userEmail, bio]);
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
   const [quickPost, setQuickPost] = useState("");
 
