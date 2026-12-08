@@ -129,7 +129,7 @@ if (!s.includes("const [callRoomUrl, setCallRoomUrl]")) {
     let createdId = `p_${Date.now()}`;
     try { if (supabaseClient?.from) { const { data } = await supabaseClient.from("posts").insert({ author_email: userEmail || "guest@kusha56.app", author_name: authorDisplay, tag: "#KUSHA56", body: text, likes_count: 1, comments_count: 0 }).select().maybeSingle(); if (data?.id) createdId = String(data.id); } } catch {}
     setPosts((prev) => [{ id: createdId, author_name: authorDisplay, author_email: userEmail || undefined, tag: "#KUSHA56", body: text, likes_count: 1, comments_count: 0, liked: true, saved: false }, ...prev]);
-    setQuickPost(""); showMessage("تم نشر المنشور وحفظه في KUSHA56");
+    showMessage(`مرحباً بك في KUSHA56 (${activeEmail})`);
   };
 
   const handleAddStory = async () => {
