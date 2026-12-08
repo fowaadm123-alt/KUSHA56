@@ -34,25 +34,24 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
   useEffect(() => {
-    const syncCurrentUser = async () => {
+    let active = true;
+    const loadRemoteUsers = async () => {
       try {
-        const cleanEmail = (userEmail || "").trim().toLowerCase();
-        const cleanName = (displayName || username || "").trim();
-        const rawUser = username || cleanName;
-        const cleanHandle = rawUser ? (rawUser.startsWith("@") ? rawUser : "@" + rawUser) : "";
-        if (!cleanName && !cleanEmail) return;
-        await supabase.from("profiles").upsert({
-          id: cleanEmail || cleanHandle || cleanName,
-          name: cleanName || cleanHandle,
-          username: rawUser.replace(/^@/, ""),
-          handle: cleanHandle || ("@" + rawUser.replace(/\s+/g, "_")),
-          email: cleanEmail || null,
-          bio: bio || ""
-        }, { onConflict: "id" });
+        const { data } = await supabase.from("profiles").select("*").limit(50);
+        if (active && Array.isArray(data)) {
+          setRemoteUsers(data.map((u: any, idx: number) => ({
+            id: u.id || ("remote-" + idx),
+            name: u.name || u.display_name || u.username || "مستخدم",
+            handle: u.handle || (u.username ? "@" + u.username : "@user"),
+            followed: false
+          })));
+        }
       } catch (_) {}
     };
-    syncCurrentUser();
-  }, [displayName, username, userEmail, bio]);
+    loadRemoteUsers();
+    const timer = setInterval(loadRemoteUsers, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
   const [quickPost, setQuickPost] = useState("");
 
