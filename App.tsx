@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   SafeAreaView,
   View,
@@ -6,12 +6,14 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  FlatList,
   StyleSheet,
   Platform,
 } from "react-native";
 
 type TabKey = "home" | "search" | "create" | "chats" | "profile";
 type FilterKey = "all" | "photos" | "videos" | "posts";
+type CallMode = "audio" | "video";
 
 type StoryItem = {
   id: string;
@@ -30,6 +32,24 @@ type PostItem = {
   likes: string;
   comments: string;
   reposts: string;
+};
+
+type ChatThread = {
+  id: string;
+  name: string;
+  handle: string;
+  lastMessage: string;
+  time: string;
+  unread: number;
+};
+
+type ChatMsg = {
+  id: string;
+  kind: "text" | "audio";
+  text: string;
+  durationSec?: number;
+  mine: boolean;
+  time: string;
 };
 
 const STORIES: StoryItem[] = [
@@ -75,6 +95,25 @@ const INITIAL_POSTS: PostItem[] = [
   },
 ];
 
+const INITIAL_THREADS: ChatThread[] = [
+  {
+    id: "c1",
+    name: "fowadtaha2",
+    handle: "@fowadtaha2",
+    lastMessage: "هلا",
+    time: "12:41",
+    unread: 5,
+  },
+  {
+    id: "c2",
+    name: "سارة العتيبي",
+    handle: "@sara_dev",
+    lastMessage: "جاهزين للمكالمة الصوتية والفيديو",
+    time: "12:20",
+    unread: 0,
+  },
+];
+
 function CallPortal({ children }: { children: React.ReactNode }) {
   if (Platform.OS === "web" && typeof document !== "undefined" && document.body) {
     try {
@@ -112,8 +151,33 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [draftPost, setDraftPost] = useState("");
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
+
+  const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
+  const [openThread, setOpenThread] = useState<ChatThread | null>(null);
+  const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({
+    c1: [
+      { id: "m1", kind: "text", text: "هلا", mine: false, time: "12:40" },
+      { id: "m2", kind: "text", text: "هلا بك", mine: true, time: "12:41" },
+    ],
+    c2: [
+      {
+        id: "m3",
+        kind: "text",
+        text: "جاهزين للمكالمة الصوتية والفيديو",
+        mine: false,
+        time: "12:20",
+      },
+    ],
+  });
+  const [chatInput, setChatInput] = useState("");
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const timerRef = useRef<any>(null);
+
   const [callPeer, setCallPeer] = useState<string | null>(null);
+  const [callMode, setCallMode] = useState<CallMode>("audio");
   const [muted, setMuted] = useState(false);
+  const [cameraOff, setCameraOff] = useState(false);
 
   const visiblePosts = useMemo(() => {
     return posts.filter((item) => {
@@ -147,37 +211,111 @@ export default function App() {
     setDraftPost("");
   };
 
+  const startCall = (name: string, mode: CallMode) => {
+    setCallPeer(name);
+    setCallMode(mode);
+    setMuted(false);
+    setCameraOff(mode === "audio");
+  };
+
+  const appendMessageToThread = (threadId: string, msg: ChatMsg, previewText: string) => {
+    setMessagesByThread((prev) => ({
+      ...prev,
+      [threadId]: [...(prev[threadId] || []), msg],
+    }));
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId ? { ...t, lastMessage: previewText, time: "الآن" } : t
+      )
+    );
+  };
+
+  const sendChatText = () => {
+    if (!openThread) return;
+    const clean = chatInput.trim();
+    if (!clean) return;
+    appendMessageToThread(
+      openThread.id,
+      {
+        id: String(Date.now()),
+        kind: "text",
+        text: clean,
+        mine: true,
+        time: "الآن",
+      },
+      clean
+    );
+    setChatInput("");
+  };
+
+  const toggleVoiceRecord = () => {
+    if (!openThread) return;
+    if (!isRecording) {
+      setIsRecording(true);
+      setRecordSeconds(1);
+      timerRef.current = setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
+    } else {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      const dur = Math.max(1, recordSeconds);
+      setIsRecording(false);
+      setRecordSeconds(0);
+      appendMessageToThread(
+        openThread.id,
+        {
+          id: String(Date.now()),
+          kind: "audio",
+          text: `تسجيل صوتي (${dur}ث)`,
+          durationSec: dur,
+          mine: true,
+          time: "الآن",
+        },
+        `🎤 تسجيل صوتي (${dur}ث)`
+      );
+    }
+  };
+
+  const activeMessages = openThread ? messagesByThread[openThread.id] || [] : [];
+
   return (
     <SafeAreaView style={styles.screen}>
       {/* الشريط العلوي */}
-      <View style={styles.topHeader}>
-        <TouchableOpacity
-          style={styles.bellBtn}
-          onPress={() => setActiveTab("chats")}
-        >
-          <Text style={styles.bellIcon}>🔔</Text>
-          <View style={styles.notifBadge}>
-            <Text style={styles.notifBadgeText}>3</Text>
-          </View>
-        </TouchableOpacity>
+      {!openThread && (
+        <View style={styles.topHeader}>
+          <TouchableOpacity
+            style={styles.bellBtn}
+            onPress={() => setActiveTab("chats")}
+          >
+            <Text style={styles.bellIcon}>🔔</Text>
+            <View style={styles.notifBadge}>
+              <Text style={styles.notifBadgeText}>3</Text>
+            </View>
+          </TouchableOpacity>
 
-        <View style={styles.brandCenter}>
-          <View style={styles.brandLogoBox}>
-            <Text style={styles.brandLogoLetter}>A</Text>
+          <View style={styles.brandCenter}>
+            <View style={styles.brandLogoBox}>
+              <Text style={styles.brandLogoLetter}>A</Text>
+            </View>
+            <Text style={styles.brandTitle}>
+              {activeTab === "chats" ? "المحادثات" : "الرئيسية"}
+            </Text>
           </View>
-          <Text style={styles.brandTitle}>الرئيسية</Text>
+
+          <TouchableOpacity
+            style={styles.profileChip}
+            onPress={() => setActiveTab("profile")}
+          >
+            <View style={styles.miniAvatar}>
+              <Text style={styles.miniAvatarText}>G</Text>
+            </View>
+            <Text style={styles.chevronText}>⌄</Text>
+          </TouchableOpacity>
         </View>
-
-        <TouchableOpacity
-          style={styles.profileChip}
-          onPress={() => setActiveTab("profile")}
-        >
-          <View style={styles.miniAvatar}>
-            <Text style={styles.miniAvatarText}>G</Text>
-          </View>
-          <Text style={styles.chevronText}>⌄</Text>
-        </TouchableOpacity>
-      </View>
+      )}
 
       {activeTab === "home" && (
         <ScrollView
@@ -185,7 +323,6 @@ export default function App() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* شريط القصص */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -205,7 +342,7 @@ export default function App() {
               <TouchableOpacity
                 key={st.id}
                 style={styles.storyItem}
-                onPress={() => setCallPeer(st.name)}
+                onPress={() => startCall(st.name, "audio")}
               >
                 <View
                   style={[styles.storyRing, { borderColor: st.ringColor }]}
@@ -219,7 +356,6 @@ export default function App() {
             ))}
           </ScrollView>
 
-          {/* صندوق إنشاء منشور سريع */}
           <View style={styles.composerCard}>
             <View style={styles.composerAvatar}>
               <Text style={styles.composerAvatarText}>G</Text>
@@ -246,16 +382,12 @@ export default function App() {
               >
                 <Text style={styles.iconPillText}>🎬</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.iconPill}
-                onPress={addQuickPost}
-              >
+              <TouchableOpacity style={styles.iconPill} onPress={addQuickPost}>
                 <Text style={styles.iconPillText}>✏️</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* تبويبات التصفية */}
           <View style={styles.filterBar}>
             {(
               [
@@ -289,13 +421,10 @@ export default function App() {
             })}
           </View>
 
-          {/* خلاصة المنشورات */}
           {visiblePosts.map((post) => (
             <View key={post.id} style={styles.postCard}>
               <View style={styles.postHeader}>
-                <TouchableOpacity
-                  onPress={() => setCallPeer(post.author)}
-                >
+                <TouchableOpacity onPress={() => startCall(post.author, "audio")}>
                   <Text style={styles.moreDots}>•••</Text>
                 </TouchableOpacity>
 
@@ -378,143 +507,283 @@ export default function App() {
         </View>
       )}
 
-      {activeTab === "chats" && (
+      {activeTab === "chats" && !openThread && (
         <View style={styles.panelBox}>
-          <Text style={styles.panelHeading}>المحادثات</Text>
-          <TouchableOpacity
-            style={styles.chatQuickCard}
-            onPress={() => setCallPeer("fowadtaha2")}
-          >
-            <Text style={styles.chatQuickName}>fowadtaha2</Text>
-            <Text style={styles.chatQuickAction}>اتصال صوتي</Text>
-          </TouchableOpacity>
+          <FlatList
+            data={threads}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={{ gap: 10, paddingBottom: 88 }}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.threadCard}
+                onPress={() => setOpenThread(item)}
+              >
+                <View style={styles.threadActions}>
+                  <TouchableOpacity
+                    style={styles.miniCallBtn}
+                    onPress={() => startCall(item.name, "audio")}
+                  >
+                    <Text style={styles.miniCallText}>📞</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.miniVideoBtn}
+                    onPress={() => startCall(item.name, "video")}
+                  >
+                    <Text style={styles.miniCallText}>📹</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.threadInfo}>
+                  <View style={styles.threadTopRow}>
+                    <Text style={styles.threadTime}>{item.time}</Text>
+                    <Text style={styles.threadName}>{item.name}</Text>
+                  </View>
+                  <Text style={styles.threadLast} numberOfLines={1}>
+                    {item.lastMessage}
+                  </Text>
+                </View>
+
+                <View style={styles.threadAvatar}>
+                  <Text style={styles.threadAvatarText}>
+                    {(item.name.trim()[0] || "U").toUpperCase()}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          />
+        </View>
+      )}
+
+      {activeTab === "chats" && openThread && (
+        <View style={styles.chatRoom}>
+          {/* رأس الدردشة مع أزرار الاتصال الصوتي والفيديو */}
+          <View style={styles.chatRoomHeader}>
+            <TouchableOpacity
+              style={styles.backChip}
+              onPress={() => {
+                if (timerRef.current) {
+                  clearInterval(timerRef.current);
+                  timerRef.current = null;
+                }
+                setIsRecording(false);
+                setRecordSeconds(0);
+                setOpenThread(null);
+              }}
+            >
+              <Text style={styles.backChipText}>رجوع</Text>
+            </TouchableOpacity>
+
+            <View style={styles.chatRoomPeer}>
+              <Text style={styles.chatRoomName}>{openThread.name}</Text>
+              <Text style={styles.chatRoomSub}>{openThread.handle}</Text>
+            </View>
+
+            <View style={styles.roomCallBtns}>
+              <TouchableOpacity
+                style={styles.roomAudioBtn}
+                onPress={() => startCall(openThread.name, "audio")}
+              >
+                <Text style={styles.roomBtnText}>📞 صوت</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.roomVideoBtn}
+                onPress={() => startCall(openThread.name, "video")}
+              >
+                <Text style={styles.roomBtnText}>📹 فيديو</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* قائمة الرسائل والتسجيلات الصوتية */}
+          <FlatList
+            data={activeMessages}
+            keyExtractor={(m) => m.id}
+            style={styles.messagesList}
+            contentContainerStyle={styles.messagesContent}
+            renderItem={({ item }) => (
+              <View
+                style={[
+                  styles.msgBubble,
+                  item.mine ? styles.msgMine : styles.msgTheirs,
+                ]}
+              >
+                <Text style={styles.msgText}>
+                  {item.kind === "audio" ? `🎤 ${item.text}` : item.text}
+                </Text>
+                <Text style={styles.msgTime}>{item.time}</Text>
+              </View>
+            )}
+          />
+
+          {/* شريط الإدخال والتسجيل الصوتي */}
+          <View style={styles.chatComposer}>
+            <TouchableOpacity
+              style={[
+                styles.recordBtn,
+                isRecording && styles.recordBtnActive,
+              ]}
+              onPress={toggleVoiceRecord}
+            >
+              <Text style={styles.recordBtnText}>
+                {isRecording ? `⏹ إرسال (${recordSeconds}ث)` : "🎤 تسجيل"}
+              </Text>
+            </TouchableOpacity>
+
+            <TextInput
+              style={styles.chatInput}
+              value={chatInput}
+              onChangeText={setChatInput}
+              placeholder="اكتب رسالة..."
+              placeholderTextColor="#9ca3af"
+              textAlign="right"
+              onSubmitEditing={sendChatText}
+            />
+
+            <TouchableOpacity style={styles.sendChatBtn} onPress={sendChatText}>
+              <Text style={styles.sendChatText}>إرسال</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
       {activeTab === "profile" && (
         <View style={styles.panelBox}>
           <Text style={styles.panelHeading}>ملفي الشخصي</Text>
-          <Text style={styles.panelHint}>الواجهة الرئيسية الداكنة جاهزة</Text>
+          <Text style={styles.panelHint}>الواجهة الرئيسية والدردشة جاهزة</Text>
         </View>
       )}
 
-      {/* شريط التنقل السفلي */}
-      <View style={styles.bottomNav}>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab("home")}
-        >
-          <Text
-            style={[
-              styles.navIcon,
-              activeTab === "home" && styles.navIconActive,
-            ]}
+      {/* شريط التنقل السفلي الثابت */}
+      {!openThread && (
+        <View style={styles.bottomNav}>
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab("home")}
           >
-            🏠
-          </Text>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === "home" && styles.navLabelActive,
-            ]}
-          >
-            الرئيسية
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab("search")}
-        >
-          <Text
-            style={[
-              styles.navIcon,
-              activeTab === "search" && styles.navIconActive,
-            ]}
-          >
-            🔍
-          </Text>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === "search" && styles.navLabelActive,
-            ]}
-          >
-            بحث
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.centerPlusBtn}
-          onPress={() => setActiveTab("create")}
-        >
-          <Text style={styles.centerPlusText}>+</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab("chats")}
-        >
-          <View>
             <Text
               style={[
                 styles.navIcon,
-                activeTab === "chats" && styles.navIconActive,
+                activeTab === "home" && styles.navIconActive,
               ]}
             >
-              💬
+              🏠
             </Text>
-            <View style={styles.chatBadge}>
-              <Text style={styles.chatBadgeText}>5</Text>
+            <Text
+              style={[
+                styles.navLabel,
+                activeTab === "home" && styles.navLabelActive,
+              ]}
+            >
+              الرئيسية
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab("search")}
+          >
+            <Text
+              style={[
+                styles.navIcon,
+                activeTab === "search" && styles.navIconActive,
+              ]}
+            >
+              🔍
+            </Text>
+            <Text
+              style={[
+                styles.navLabel,
+                activeTab === "search" && styles.navLabelActive,
+              ]}
+            >
+              بحث
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.centerPlusBtn}
+            onPress={() => setActiveTab("create")}
+          >
+            <Text style={styles.centerPlusText}>+</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab("chats")}
+          >
+            <View>
+              <Text
+                style={[
+                  styles.navIcon,
+                  activeTab === "chats" && styles.navIconActive,
+                ]}
+              >
+                💬
+              </Text>
+              <View style={styles.chatBadge}>
+                <Text style={styles.chatBadgeText}>5</Text>
+              </View>
             </View>
-          </View>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === "chats" && styles.navLabelActive,
-            ]}
-          >
-            المحادثات
-          </Text>
-        </TouchableOpacity>
+            <Text
+              style={[
+                styles.navLabel,
+                activeTab === "chats" && styles.navLabelActive,
+              ]}
+            >
+              المحادثات
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab("profile")}
-        >
-          <Text
-            style={[
-              styles.navIcon,
-              activeTab === "profile" && styles.navIconActive,
-            ]}
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab("profile")}
           >
-            👤
-          </Text>
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === "profile" && styles.navLabelActive,
-            ]}
-          >
-            ملفي
-          </Text>
-        </TouchableOpacity>
-      </View>
+            <Text
+              style={[
+                styles.navIcon,
+                activeTab === "profile" && styles.navIconActive,
+              ]}
+            >
+              👤
+            </Text>
+            <Text
+              style={[
+                styles.navLabel,
+                activeTab === "profile" && styles.navLabelActive,
+              ]}
+            >
+              ملفي
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
-      {/* بوابة المكالمات المعزولة */}
+      {/* بوابة المكالمات الصوتية ومكالمات الفيديو */}
       {callPeer && (
         <CallPortal>
           <View style={styles.callScreen}>
             <View style={styles.callTop}>
               <Text style={styles.callName}>{callPeer}</Text>
-              <Text style={styles.callStatus}>جارٍ الاتصال...</Text>
-            </View>
-
-            <View style={styles.callAvatar}>
-              <Text style={styles.callAvatarLetter}>
-                {(callPeer.trim()[0] || "U").toUpperCase()}
+              <Text style={styles.callStatus}>
+                {callMode === "video"
+                  ? "مكالمة فيديو · جارٍ الاتصال..."
+                  : "مكالمة صوتية · جارٍ الاتصال..."}
               </Text>
             </View>
+
+            {callMode === "video" ? (
+              <View style={styles.videoStage}>
+                <Text style={styles.videoStageText}>
+                  {cameraOff ? "الكاميرا متوقفة" : `بث فيديو مباشر مع ${callPeer}`}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.callAvatar}>
+                <Text style={styles.callAvatarLetter}>
+                  {(callPeer.trim()[0] || "U").toUpperCase()}
+                </Text>
+              </View>
+            )}
 
             <View style={styles.callBar}>
               <TouchableOpacity
@@ -531,11 +800,28 @@ export default function App() {
                 </Text>
               </TouchableOpacity>
 
+              {callMode === "video" && (
+                <TouchableOpacity
+                  style={[styles.callBtn, cameraOff && styles.callBtnActive]}
+                  onPress={() => setCameraOff((c) => !c)}
+                >
+                  <Text
+                    style={[
+                      styles.callBtnText,
+                      cameraOff && styles.callBtnTextActive,
+                    ]}
+                  >
+                    {cameraOff ? "تشغيل الكاميرا" : "إيقاف الكاميرا"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
               <TouchableOpacity
                 style={styles.callEndBtn}
                 onPress={() => {
                   setCallPeer(null);
                   setMuted(false);
+                  setCameraOff(false);
                 }}
               >
                 <Text style={styles.callEndText}>إنهاء</Text>
@@ -617,7 +903,6 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 20,
     fontWeight: "800",
-    letterSpacing: 0.4,
   },
   profileChip: {
     flexDirection: "row",
@@ -885,7 +1170,7 @@ const styles = StyleSheet.create({
   },
   panelBox: {
     flex: 1,
-    padding: 18,
+    padding: 16,
     gap: 14,
   },
   panelHeading: {
@@ -920,23 +1205,207 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontSize: 14,
   },
-  chatQuickCard: {
-    backgroundColor: "#141026",
-    borderRadius: 16,
-    padding: 14,
+  threadCard: {
+    backgroundColor: "#120e24",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#221a42",
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  threadActions: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  miniCallBtn: {
+    backgroundColor: "#1e1640",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  miniVideoBtn: {
+    backgroundColor: "#4c1d95",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  miniCallText: {
+    fontSize: 14,
+  },
+  threadInfo: {
+    flex: 1,
+  },
+  threadTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    marginBottom: 3,
   },
-  chatQuickName: {
+  threadName: {
     color: "#ffffff",
-    fontWeight: "700",
     fontSize: 15,
-  },
-  chatQuickAction: {
-    color: "#a78bfa",
     fontWeight: "700",
+  },
+  threadTime: {
+    color: "#94a3b8",
+    fontSize: 11,
+  },
+  threadLast: {
+    color: "#a78bfa",
     fontSize: 13,
+    textAlign: "right",
+  },
+  threadAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#2e2559",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  threadAvatarText: {
+    color: "#ffffff",
+    fontWeight: "800",
+    fontSize: 16,
+  },
+  chatRoom: {
+    flex: 1,
+    backgroundColor: "#080614",
+  },
+  chatRoomHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    backgroundColor: "#110d22",
+    borderBottomWidth: 1,
+    borderBottomColor: "#211a3d",
+    gap: 8,
+  },
+  backChip: {
+    backgroundColor: "#211a3d",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  backChipText: {
+    color: "#f8fafc",
+    fontWeight: "700",
+    fontSize: 12,
+  },
+  chatRoomPeer: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  chatRoomName: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  chatRoomSub: {
+    color: "#94a3b8",
+    fontSize: 11,
+  },
+  roomCallBtns: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  roomAudioBtn: {
+    backgroundColor: "#1e1640",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  roomVideoBtn: {
+    backgroundColor: "#7c3aed",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  roomBtnText: {
+    color: "#ffffff",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  messagesList: {
+    flex: 1,
+  },
+  messagesContent: {
+    padding: 14,
+    gap: 10,
+  },
+  msgBubble: {
+    maxWidth: "82%",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    gap: 4,
+  },
+  msgMine: {
+    alignSelf: "flex-end",
+    backgroundColor: "#5b21b6",
+  },
+  msgTheirs: {
+    alignSelf: "flex-start",
+    backgroundColor: "#16112c",
+    borderWidth: 1,
+    borderColor: "#261e47",
+  },
+  msgText: {
+    color: "#ffffff",
+    fontSize: 14,
+    textAlign: "right",
+  },
+  msgTime: {
+    color: "#cbd5e1",
+    fontSize: 10,
+    alignSelf: "flex-start",
+  },
+  chatComposer: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 10,
+    gap: 8,
+    backgroundColor: "#110d22",
+    borderTopWidth: 1,
+    borderTopColor: "#211a3d",
+  },
+  recordBtn: {
+    backgroundColor: "#251c5c",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 18,
+  },
+  recordBtnActive: {
+    backgroundColor: "#dc2626",
+  },
+  recordBtnText: {
+    color: "#ffffff",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  chatInput: {
+    flex: 1,
+    backgroundColor: "#191333",
+    color: "#ffffff",
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  sendChatBtn: {
+    backgroundColor: "#7c3aed",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 18,
+  },
+  sendChatText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "800",
   },
   bottomNav: {
     position: (Platform.OS === "web" ? "fixed" : "relative") as any,
@@ -1028,6 +1497,23 @@ const styles = StyleSheet.create({
     color: "#a78bfa",
     fontSize: 14,
   },
+  videoStage: {
+    width: "100%",
+    height: 240,
+    borderRadius: 24,
+    backgroundColor: "#181230",
+    borderWidth: 1,
+    borderColor: "#312463",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  videoStageText: {
+    color: "#e9d5ff",
+    fontSize: 15,
+    fontWeight: "700",
+    textAlign: "center",
+  },
   callAvatar: {
     width: 120,
     height: 120,
@@ -1049,9 +1535,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#17122e",
     borderRadius: 28,
     paddingVertical: 14,
+    gap: 8,
   },
   callBtn: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 18,
     backgroundColor: "#28204a",
@@ -1068,7 +1555,7 @@ const styles = StyleSheet.create({
     color: "#0c091a",
   },
   callEndBtn: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 18,
     backgroundColor: "#ef4444",
