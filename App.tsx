@@ -314,6 +314,10 @@ export default function App() {
     try {
       if (supabase?.auth?.signInWithPassword) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+    try {
+      const cleanEmail = String(authEmail || targetEmail || "").trim().toLowerCase();
+      if (cleanEmail && typeof loadSupabaseData === "function") await loadSupabaseData(cleanEmail);
+    } catch (_) {}
         if (error) { showMessage(error.message || "بيانات الدخول غير صحيحة"); return; }
         const activeEmail = data?.user?.email || cleanEmail;
         setUserEmail(activeEmail); setDisplayName(activeEmail.split("@")[0]); setUsername(activeEmail.split("@")[0]); setBottomTab("home");
@@ -334,6 +338,15 @@ export default function App() {
     try {
       if (supabase?.auth?.signUp) {
         const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password, options: { data: { username: cleanUser } } });
+    try {
+      const cleanEmail = String(authEmail || targetEmail || "").trim().toLowerCase();
+      const cleanUser = String((typeof username !== "undefined" && username) || (cleanEmail.split("@")[0] || "user")).replace(/^@/, "").replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 24) || "user";
+      const cleanName = String((typeof displayName !== "undefined" && displayName) || cleanUser).trim();
+      if (cleanEmail) {
+        await supabase.from("profiles").upsert([{ email: cleanEmail, username: cleanUser, full_name: cleanName }], { onConflict: "email" });
+      }
+      if (typeof loadSupabaseData === "function") await loadSupabaseData(cleanEmail);
+    } catch (_) {}
         if (error) { showMessage(error.message || "تعذر إنشاء الحساب"); return; }
         try { if (supabase?.from && data?.user?.id) await supabase.from("profiles").upsert({ id: data.user.id, email: cleanEmail, username: cleanUser, full_name: cleanUser }); } catch {}
       }
