@@ -273,14 +273,19 @@ export default function App() {
     return () => clearTimeout(t);
   }, [visible, notice]);
 
-  const startRealCall = (kind: "audio" | "video", peer?: string | null) => {
-    const targetName = (peer || chatPeerName || "مستخدم").trim() || "مستخدم";
-    const randId = Math.random().toString(36).slice(2, 12) + "_" + Date.now().toString(36);
-    const slug = "K56_" + randId + (kind === "video" ? "_v" : "_a");
-    setCallPeerName(targetName);
-    setCallRoomUrl("https://meet.jit.si/" + slug);
-    setCallType(kind);
-    showMessage(kind === "video" ? "مكالمة فيديو مع " + targetName : "اتصال صوتي مع " + targetName);
+  const startRealCall = async (kind: "audio" | "video", peerName?: string) => {
+    const target = String(peerName || (typeof chatPeerName !== "undefined" ? chatPeerName : "") || "").trim();
+    const slug = ("KUSHA56_CALL_" + (target || "room") + "_" + Date.now().toString().slice(-5)).replace(/[^a-zA-Z0-9_-]/g, "_");
+    const roomUrl = "https://meet.jit.si/" + encodeURIComponent(slug);
+    if (typeof setCallType === "function") setCallType(kind);
+    if (typeof setCallPeerName === "function") setCallPeerName(target || "مستخدم KUSHA56");
+    if (typeof setCallRoomUrl === "function") setCallRoomUrl(roomUrl);
+    if (target && typeof sendMessage === "function") {
+      try { await sendMessage(target, (kind === "video" ? "📹 دعوة مكالمة فيديو: " : "📞 دعوة مكالمة صوتية: ") + roomUrl); } catch (_) {}
+    }
+    if (typeof showMessage === "function") {
+      showMessage((kind === "video" ? "بدء مكالمة فيديو مع " : "بدء مكالمة صوتية مع ") + (target || "المستخدم"));
+    }
   };
 
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
