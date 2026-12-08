@@ -26,6 +26,14 @@ type ChatMessage = {
   created_at?: string;
 };
 
+type CallSession = {
+  id?: number | string;
+  type: "audio" | "video";
+  peerEmail: string;
+  peerName: string;
+  status: "calling" | "connected" | "ended";
+};
+
 export default function App() {
   const [userEmail, setUserEmail] = useState<string>("");
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
@@ -47,6 +55,11 @@ export default function App() {
   const [draftMsg, setDraftMsg] = useState<string>("");
   const [sendingMsg, setSendingMsg] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string>("");
+
+  const [activeCall, setActiveCall] = useState<CallSession | null>(null);
+  const [micMuted, setMicMuted] = useState<boolean>(false);
+  const [camOff, setCamOff] = useState<boolean>(false);
+  const [callNotice, setCallNotice] = useState<string>("");
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -147,6 +160,54 @@ export default function App() {
     };
   }, [userEmail, peerEmail]);
 
+  const startCall = async (type: "audio" | "video") => {
+    if (!userEmail || !peerEmail) return;
+    setCallNotice("");
+    setMicMuted(false);
+    setCamOff(type === "audio");
+
+    const session: CallSession = {
+      type,
+      peerEmail: peerEmail.toLowerCase(),
+      peerName: peerName || peerEmail,
+      status: "calling",
+    };
+    setActiveCall(session);
+
+    try {
+      const { data } = await supabase
+        .from("calls")
+        .insert({
+          caller_email: userEmail.toLowerCase(),
+          callee_email: peerEmail.toLowerCase(),
+          call_type: type,
+          status: "calling",
+        })
+        .select("id")
+        .single();
+
+      if (data?.id) {
+        setActiveCall((prev) => (prev ? { ...prev, id: data.id } : prev));
+      }
+    } catch (_) {
+      setCallNotice("تم فتح شاشة الاتصال");
+    }
+  };
+
+  const endCall = async () => {
+    const current = activeCall;
+    setActiveCall(null);
+    setCallNotice("");
+    if (current?.id) {
+      try {
+        await supabase
+          .from("calls")
+          .update({ status: "ended" })
+          .eq("id", current.id);
+      } catch (_) {}
+    }
+  };
+
   const openChatWith = (target: ProfileItem) => {
     setPeerEmail(target.email.toLowerCase());
     setPeerName(target.full_name || target.username || target.email);
@@ -232,6 +293,7 @@ export default function App() {
     setPasswordInput("");
     setPeerEmail("");
     setMessages([]);
+    setActiveCall(null);
   };
 
   if (!userEmail) {
@@ -392,11 +454,74 @@ export default function App() {
                   <TouchableOpacity onPress={() => setPeerEmail("")}>
                     <Text style={styles.backLink}>← القائمة</Text>
                   </TouchableOpacity>
-                  <View style={{ alignItems: "flex-end" }}>
+
+                  <View style={{ alignItems: "flex-end", flex: 1, marginHorizontal: 8 }}>
                     <Text style={styles.rowName}>{peerName}</Text>
                     <Text style={styles.rowSub}>{peerEmail}</Text>
                   </View>
+
+                  <View style={styles.callActionsRow}>
+                    <TouchableOpacity
+                      style={styles.videoCallBtn}
+                      onPress={() => startCall("video")}
+                    >
+                      <Text style={styles.callBtnText}>فيديو</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.voiceCallBtn}
+                      onPress={() => startCall("audio")}
+                    >
+                      <Text style={styles.callBtnText}>صوتي</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+
+                {!!callNotice && <Text style={styles.noticeText}>{callNotice}</Text>}
+
+                {activeCall && (
+                  <View style={styles.callOverlayCard}>
+                    <Text style={styles.callTitle}>
+                      {activeCall.type === "video"
+                        ? "مكالمة فيديو مع "
+                        : "مكالمة صوتية مع "}
+                      {activeCall.peerName}
+                    </Text>
+                    <Text style={styles.callStatusText}>
+                      {activeCall.status === "calling"
+                        ? "جاري الاتصال..."
+                        : "متصل الآن"}
+                    </Text>
+
+                    <View style={styles.callControlsRow}>
+                      <TouchableOpacity
+                        style={[styles.ctrlBtn, micMuted && styles.ctrlBtnActive]}
+                        onPress={() => setMicMuted((m) => !m)}
+                      >
+                        <Text style={styles.ctrlBtnText}>
+                          {micMuted ? "تشغيل المايك" : "كتم المايك"}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {activeCall.type === "video" && (
+                        <TouchableOpacity
+                          style={[styles.ctrlBtn, camOff && styles.ctrlBtnActive]}
+                          onPress={() => setCamOff((c) => !c)}
+                        >
+                          <Text style={styles.ctrlBtnText}>
+                            {camOff ? "تشغيل الكاميرا" : "إيقاف الكاميرا"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+
+                      <TouchableOpacity
+                        style={styles.endCallBtn}
+                        onPress={endCall}
+                      >
+                        <Text style={styles.endCallText}>إنهاء</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
 
                 {!!chatError && <Text style={styles.errorText}>{chatError}</Text>}
 
@@ -566,6 +691,63 @@ const styles = StyleSheet.create({
     borderBottomColor: "#202c33",
   },
   backLink: { color: "#25d366", fontSize: 14, fontWeight: "700" },
+  callActionsRow: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+  },
+  voiceCallBtn: {
+    backgroundColor: "#00a884",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    marginRight: 6,
+  },
+  videoCallBtn: {
+    backgroundColor: "#202c33",
+    borderWidth: 1,
+    borderColor: "#25d366",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  callBtnText: { color: "#e9edef", fontSize: 12, fontWeight: "700" },
+  callOverlayCard: {
+    backgroundColor: "#182229",
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#25d366",
+    alignItems: "center",
+  },
+  callTitle: { color: "#e9edef", fontSize: 15, fontWeight: "700" },
+  callStatusText: { color: "#25d366", fontSize: 12, marginTop: 4 },
+  callControlsRow: {
+    flexDirection: "row-reverse",
+    marginTop: 10,
+    flexWrap: "wrap",
+    justifyContent: "center",
+  },
+  ctrlBtn: {
+    backgroundColor: "#202c33",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    marginHorizontal: 4,
+    marginVertical: 3,
+  },
+  ctrlBtnActive: { backgroundColor: "#374045" },
+  ctrlBtnText: { color: "#e9edef", fontSize: 12, fontWeight: "600" },
+  endCallBtn: {
+    backgroundColor: "#ea4335",
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
+    marginHorizontal: 4,
+    marginVertical: 3,
+  },
+  endCallText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
+  noticeText: { color: "#8696a0", fontSize: 12, textAlign: "right", marginTop: 6 },
   messagesList: { minHeight: 180, paddingVertical: 10 },
   bubble: {
     maxWidth: "82%",
