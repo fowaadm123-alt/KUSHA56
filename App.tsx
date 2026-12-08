@@ -59,6 +59,7 @@ export default function App() {
   const [postComments, setPostComments] = useState<Record<string, string[]>>({ p1: ["أهلاً بك!"] });
   const [callType, setCallType] = useState<"audio" | "video" | null>(null);
   const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);
+  const [liveRoomUrl, setLiveRoomUrl] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [visible, setVisible] = useState(false);
   const slideAnim = useRef(new Animated.Value(-80)).current;
@@ -85,6 +86,11 @@ export default function App() {
   };
 
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
+  const startLiveStream = () => {
+    const host = (displayName || username || "KUSHA56").replace(/[^a-zA-Z0-9\u0600-\u06FF_-]/g, "_").slice(0, 20) || "KUSHA56";
+    setLiveRoomUrl("https://meet.jit.si/KUSHA56_LIVE_" + encodeURIComponent(host));
+    showMessage("تم بدء البث المباشر");
+  };
   const openFriendPageByName = (name: string) => {
     const found = friends.find((f) => f.name === name);
     setSelectedFriend(found || { id: "u_" + name, name, handle: "@kusha_user", mutual: "عضو في KUSHA56", bio: "حساب في شبكة KUSHA56.", postsCount: 8, followersCount: "250", followingCount: 90, followed: false });
@@ -221,6 +227,7 @@ export default function App() {
           <View style={styles.topBar}>
             <Text style={styles.brandTitle}>KUSHA56</Text>
             <View style={styles.topActions}>
+              <TouchableOpacity style={styles.iconBadge} onPress={startLiveStream}><Text style={styles.iconBadgeText}>🔴 بث مباشر</Text></TouchableOpacity>
               <TouchableOpacity style={styles.iconBadge} onPress={() => setStoryModalVisible(true)}><Text style={styles.iconBadgeText}>＋ قصة</Text></TouchableOpacity>
               <TouchableOpacity style={styles.iconBadge} onPress={() => setChatPeerName("سالم العتيبي")}><Text style={styles.iconBadgeText}>💬 {messages.length}</Text></TouchableOpacity>
             </View>
@@ -233,6 +240,13 @@ export default function App() {
           <ScrollView style={styles.scrollContent} contentContainerStyle={styles.scrollPadding}>
             {bottomTab === "home" && (
               <>
+                {liveRoomUrl && (
+                  <View style={styles.activeCallBanner}>
+                    <Text style={styles.activeCallText}>🔴 بث مباشر نشط</Text>
+                    <TouchableOpacity style={styles.endCallBtn} onPress={() => setLiveRoomUrl(null)}><Text style={styles.endCallText}>إنهاء</Text></TouchableOpacity>
+                    {typeof document !== "undefined" ? React.createElement("iframe", { src: liveRoomUrl, allow: "camera; microphone; fullscreen; autoplay", style: { width: "100%", height: 240, border: 0, borderRadius: 8, marginTop: 6 } }) : null}
+                  </View>
+                )}
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث في KUSHA56..." placeholderTextColor="#71717a" value={searchQuery} onChangeText={setSearchQuery} />
                 <View style={styles.composerBox}>
                   <TextInput style={styles.composerInput} placeholder="بم تفكر اليوم؟" placeholderTextColor="#71717a" value={quickPost} onChangeText={setQuickPost} />
