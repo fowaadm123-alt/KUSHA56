@@ -58,10 +58,10 @@ if (!s.includes("const [callRoomUrl, setCallRoomUrl]")) {
         const activeEmail = data?.user?.email || cleanEmail;
         setUserEmail(activeEmail); setDisplayName(activeEmail.split("@")[0]); setUsername(activeEmail.split("@")[0]); setBottomTab("home");
         await loadSupabaseData(activeEmail);
-        showMessage(`مرحباً بك في KUSHA56 (${activeEmail})`);
+        showMessage(`مرحبا بك في KUSHA56 (${activeEmail})`);
       } else {
         setUserEmail(cleanEmail); setDisplayName(cleanEmail.split("@")[0]); setUsername(cleanEmail.split("@")[0]); setBottomTab("home");
-        showMessage(`مرحباً بك في KUSHA56 (${cleanEmail})`);
+        showMessage(`مرحبا بك في KUSHA56 (${cleanEmail})`);
       }
     } catch (e: any) { showMessage(e?.message || "حدث خطأ أثناء تسجيل الدخول"); }
     } finally { setLoading(false); }
@@ -129,7 +129,7 @@ if (!s.includes("const [callRoomUrl, setCallRoomUrl]")) {
     let createdId = `p_${Date.now()}`;
     try { if (supabaseClient?.from) { const { data } = await supabaseClient.from("posts").insert({ author_email: userEmail || "guest@kusha56.app", author_name: authorDisplay, tag: "#KUSHA56", body: text, likes_count: 1, comments_count: 0 }).select().maybeSingle(); if (data?.id) createdId = String(data.id); } } catch {}
     setPosts((prev) => [{ id: createdId, author_name: authorDisplay, author_email: userEmail || undefined, tag: "#KUSHA56", body: text, likes_count: 1, comments_count: 0, liked: true, saved: false }, ...prev]);
-    showMessage(`مرحباً بك في KUSHA56 (${activeEmail})`);
+    showMessage(`مرحبا بك في KUSHA56 (${activeEmail})`);
   };
 
   const handleAddStory = async () => {
