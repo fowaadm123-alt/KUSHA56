@@ -551,7 +551,10 @@ export default function App() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    minHeight: "100dvh" as any,
+    maxHeight: "100dvh" as any,
     backgroundColor: "#080614",
+    overflow: "hidden" as any,
   },
   topHeader: {
     flexDirection: "row",
@@ -644,7 +647,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingBottom: 96,
     gap: 12,
   },
   storiesRow: {
@@ -936,6 +939,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   bottomNav: {
+    position: (Platform.OS === "web" ? "fixed" : "relative") as any,
+    bottom: 0,
+    left: 0,
+    right: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
@@ -944,6 +951,7 @@ const styles = StyleSheet.create({
     borderTopColor: "#1d1638",
     paddingVertical: 8,
     paddingHorizontal: 8,
+    zIndex: 50,
   },
   navItem: {
     alignItems: "center",
