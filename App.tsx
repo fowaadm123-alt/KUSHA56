@@ -567,6 +567,9 @@ export default function App() {
                     <Text style={styles.callStatusText}>{"\u0645\u062a\u0635\u0644 \u0627\u0644\u0622\u0646"}</Text>
 
                     <View style={styles.callControlsRow}>
+                      <TouchableOpacity style={styles.ctrlBtn} onPress={playRemoteAudio}>
+                        <Text style={styles.ctrlBtnText}>تشغيل الصوت</Text>
+                      </TouchableOpacity>
                       <TouchableOpacity style={styles.ctrlBtn} onPress={toggleMic}>
                         <Text style={styles.ctrlBtnText}>
                           {micMuted ? "تشغيل المايك" : "كتم المايك"}
@@ -948,5 +951,4 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     marginTop: 16,
   },
-  logoutText: { color: "#f15c6d", fontWeight: "700" },
-});
+  logoutText: { color: "#f15c6d", fontWeight: "700"
