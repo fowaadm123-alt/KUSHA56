@@ -89,6 +89,30 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    try {
+      if (typeof document !== "undefined" && document.head) {
+        if (!document.querySelector('link[rel="manifest"]')) {
+          const link = document.createElement("link");
+          link.rel = "manifest";
+          link.href = "/manifest.json";
+          document.head.appendChild(link);
+        }
+        if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+          const appleLink = document.createElement("link");
+          appleLink.rel = "apple-touch-icon";
+          appleLink.href = "/icon.svg";
+          document.head.appendChild(appleLink);
+        }
+      }
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").then((reg) => {
+          reg.update().catch(() => {});
+        }).catch(() => {});
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
     if (!visible) return;
     const t = setTimeout(() => setVisible(false), 3000);
     return () => clearTimeout(t);

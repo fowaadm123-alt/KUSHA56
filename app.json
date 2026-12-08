@@ -19,7 +19,12 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "KUSHA56",
+      "shortName": "KUSHA56",
+      "display": "standalone",
+      "backgroundColor": "#090612",
+      "themeColor": "#090612"
     }
   }
 }
