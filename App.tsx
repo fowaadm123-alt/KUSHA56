@@ -82,6 +82,7 @@ export default function App() {
 
   
   useEffect(() => {
+    try { kushaSyncProfilesToRemoteUsers(); } catch (_) {}
     try {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams(window.location.search || "");
@@ -529,7 +530,7 @@ export default function App() {
             {bottomTab === "friends" && (
               <View style={styles.panelCard}>
                 <Text style={styles.panelTitle}>الأصدقاء والناشرون</Text>
-                <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={setFriendSearchQuery} />
+                <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={(txt: string) => { if (typeof setFriendSearchQuery === "function") setFriendSearchQuery(txt); try { kushaSyncProfilesToRemoteUsers(); } catch (_) {} }} />
                 {[...friends, ...remoteUsers].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => {
       const q = (friendSearchQuery || "").trim().toLowerCase().replace(/^@/, "");
     const meName = (((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")) || "").trim().toLowerCase();
