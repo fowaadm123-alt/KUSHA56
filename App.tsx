@@ -59,24 +59,40 @@ export default function App() {
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
 
+  
   const handleShareProfile = async (targetHandle?: string, targetName?: string) => {
     try {
-      const cleanUser = ((targetHandle || (typeof username !== "undefined" ? username : "") || "user") + "").replace(/^@/, "").trim() || "user";
-      const displayTitle = targetName || ((typeof displayName !== "undefined" ? displayName : "") || cleanUser);
+      const cleanUser = String(targetHandle || (typeof username !== "undefined" ? username : "") || "fowadtaha").replace(/^@/, "").trim() || "fowadtaha";
+      const displayTitle = String(targetName || (typeof displayName !== "undefined" ? displayName : "") || cleanUser);
       const origin = typeof window !== "undefined" && window.location && window.location.origin ? window.location.origin : "https://kusha56.vercel.app";
-      const profileUrl = origin + "/?profile=" + encodeURIComponent(cleanUser);
+      const profileUrl = origin + "/?profile=" + encodeURIComponent(cleanUser) + "&dm=" + encodeURIComponent(cleanUser);
       if (typeof navigator !== "undefined" && typeof (navigator as any).share === "function") {
         await (navigator as any).share({
-          title: displayTitle + " — KUSHA56",
-          text: "الملف الشخصي لـ " + displayTitle + " (@" + cleanUser + ") على KUSHA56",
+          title: displayTitle + " — تواصل معي على KUSHA56",
+          text: "تواصل مع " + displayTitle + " (@" + cleanUser + ") مباشرة عبر هذا الرابط:",
           url: profileUrl
         });
       } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(profileUrl);
-        if (typeof showToast === "function") showToast("تم نسخ رابط الملف الشخصي: " + profileUrl);
+        if (typeof showToast === "function") showToast("تم نسخ رابط التواصل المباشر: " + profileUrl);
       }
     } catch (_) {}
   };
+
+
+  useEffect(() => {
+    try {
+      if (typeof window === "undefined") return;
+      const params = new URLSearchParams(window.location.search || "");
+      const targetDm = (params.get("dm") || params.get("profile") || "").replace(/^@/, "").trim();
+      if (targetDm) {
+        if (typeof setChatPeerName === "function") setChatPeerName(targetDm);
+        if (typeof setBottomTab === "function") setBottomTab("inbox");
+        if (typeof showToast === "function") showToast("تم فتح نافذة التواصل مع @" + targetDm);
+      }
+    } catch (_) {}
+  }, []);
+
   useEffect(() => {
     const autoSaveProfileToSupabase = async () => {
       try {
