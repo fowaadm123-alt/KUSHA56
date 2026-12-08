@@ -60,6 +60,7 @@ export default function App() {
   const [postComments, setPostComments] = useState<Record<string, string[]>>({ p1: ["أهلاً بك!"] });
   const [callType, setCallType] = useState<"audio" | "video" | null>(null);
   const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);
+  const [callPeerName, setCallPeerName] = useState<string | null>(null);
   const [liveRoomUrl, setLiveRoomUrl] = useState<string | null>(null);
   const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
   const [notice, setNotice] = useState("");
@@ -140,11 +141,13 @@ export default function App() {
   }, [visible, notice]);
 
   const startRealCall = (kind: "audio" | "video", peer?: string | null) => {
-    const raw = (peer || chatPeerName || "Call").replace(/^KUSHA56_/i, "").trim() || "Call";
-    const slug = `KUSHA56_${encodeURIComponent(raw.replace(/[^a-zA-Z0-9\u0600-\u06FF_-]/g, "_").slice(0, 24) || "Call")}${kind === "video" ? "_video" : "_audio"}`;
-    setCallRoomUrl(`https://meet.jit.si/${slug}`);
+    const targetName = (peer || chatPeerName || "مستخدم").trim() || "مستخدم";
+    const randId = Math.random().toString(36).slice(2, 12) + "_" + Date.now().toString(36);
+    const slug = "K56_" + randId + (kind === "video" ? "_v" : "_a");
+    setCallPeerName(targetName);
+    setCallRoomUrl("https://meet.jit.si/" + slug);
     setCallType(kind);
-    showMessage(kind === "video" ? "مكالمة فيديو داخل التطبيق" : "اتصال صوتي داخل التطبيق");
+    showMessage(kind === "video" ? "مكالمة فيديو مع " + targetName : "اتصال صوتي مع " + targetName);
   };
 
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
@@ -431,6 +434,24 @@ export default function App() {
           )}
         </View>
       )}
+      <Modal visible={!!callType && !!callRoomUrl} animationType="slide">
+        <View style={styles.fullChatPage}>
+          <View style={styles.fullChatCard}>
+            <View style={styles.chatHeader}>
+              <Text style={styles.chatTitle}>{callPeerName || chatPeerName || "مكالمة"}</Text>
+              <TouchableOpacity style={styles.endCallBtn} onPress={() => { setCallType(null); setCallRoomUrl(null); setCallPeerName(null); }}>
+                <Text style={styles.endCallText}>إنهاء المكالمة</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.postTag}>{callType === "video" ? "📹 مكالمة فيديو" : "📞 اتصال صوتي"} • {callPeerName || chatPeerName || ""}</Text>
+            {typeof document !== "undefined" && callRoomUrl ? React.createElement("iframe", {
+              src: callRoomUrl,
+              allow: "camera; microphone; fullscreen; autoplay",
+              style: { width: "100%", flex: 1, minHeight: 360, border: 0, borderRadius: 12, marginTop: 12 }
+            }) : null}
+          </View>
+        </View>
+      </Modal>
       <Modal visible={!!chatPeerName} animationType="slide">
         <View style={styles.fullChatPage}>
           <View style={styles.fullChatCard}>
