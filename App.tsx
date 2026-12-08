@@ -577,28 +577,44 @@ export default function App() {
                     </Text>
                     <Text style={styles.callStatusModern}>{statusMsg || "جاري الاتصال..."}</Text>
 
-                    <View style={styles.callControlsRow}>
-                      <TouchableOpacity style={styles.ctrlBtn} onPress={playRemoteAudio}>
-                        <Text style={styles.ctrlBtnText}>تشغيل الصوت</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.ctrlBtn} onPress={toggleMic}>
-                        <Text style={styles.ctrlBtnText}>
-                          {micMuted ? "تشغيل المايك" : "كتم المايك"}
-                        </Text>
-                      </TouchableOpacity>
+                    <View style={styles.callActiveCrimsonBg}>
+      <View style={styles.callCrimsonHeader}>
+        <View style={styles.callCrimsonAvatar}>
+          <Text style={styles.callCrimsonInitial}>
+            {(((undefined as any)?.full_name || (undefined as any)?.username || (undefined as any)?.email || "U")[0] || "U").toUpperCase()}
+          </Text>
+        </View>
+        <Text style={styles.callCrimsonName}>
+          {(undefined as any)?.full_name || (undefined as any)?.username || (undefined as any)?.email || "مستخدم"}
+        </Text>
+        <Text style={styles.callCrimsonSub}>
+          {(statusMsg as any) || "جاري الاتصال..."}
+        </Text>
+      </View>
 
-                      {callMode === "video" && (
-                        <TouchableOpacity style={styles.ctrlBtn} onPress={toggleCam}>
-                          <Text style={styles.ctrlBtnText}>
-                            {camOff ? "تشغيل الكاميرا" : "إيقاف الكاميرا"}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
+      <View style={styles.callCrimsonBottomBar}>
+        <TouchableOpacity style={styles.callCrimsonCircleBtn} onPress={toggleCam}>
+          <Text style={styles.callCrimsonBtnLabel}>{camOff ? "كاميرا✕" : "كاميرا"}</Text>
+        </TouchableOpacity>
 
-                      <TouchableOpacity style={styles.endCallBtn} onPress={endCall}>
-                        <Text style={styles.endCallText}>إنهاء</Text>
-                      </TouchableOpacity>
-                    </View>
+        <TouchableOpacity
+          style={[styles.callCrimsonCircleBtn, micMuted && styles.callCrimsonCircleActive]}
+          onPress={toggleMic}
+        >
+          <Text style={[styles.callCrimsonBtnLabel, micMuted && styles.callCrimsonBtnLabelActive]}>
+            {micMuted ? "صامت" : "مايك"}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.callCrimsonCircleBtn} onPress={playRemoteAudio}>
+          <Text style={styles.callCrimsonBtnLabel}>صوت</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.callCrimsonEndBtn} onPress={endCall}>
+          <Text style={styles.callHangupTextModern}>✕</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
                   </View>
                 )}
 
