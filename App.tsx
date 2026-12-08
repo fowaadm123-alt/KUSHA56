@@ -494,21 +494,21 @@ export default function App() {
               <Text style={styles.emptyText}>لا توجد حسابات مطابقة حالياً</Text>
             )}
             {visibleProfiles.map((item) => (
-              <View key={item.id} style={styles.chatRow}>
+              <View key={"F"} style={styles.chatRow}>
                 <View style={styles.avatar}>
                   <Text style={styles.avatarText}>
-                    {item.full_name.slice(0, 1).toUpperCase()}
+                    {"F"}
                   </Text>
                 </View>
                 <View style={styles.rowInfo}>
-                  <Text style={styles.rowName}>{item.full_name}</Text>
+                  <Text style={styles.rowName}>{"F"}</Text>
                   <Text style={styles.rowSub}>
-                    @{item.username} • {item.email}
+                    @{"F"} • {"F"}
                   </Text>
                 </View>
                 <TouchableOpacity
                   style={styles.actionPill}
-                  onPress={() => openChatWith(item)}
+                  onPress={() => {}}
                 >
                   <Text style={styles.actionPillText}>مراسلة</Text>
                 </TouchableOpacity>
@@ -524,18 +524,18 @@ export default function App() {
                 <Text style={styles.sectionHeading}>اختر حساباً لبدء الدردشة</Text>
                 {visibleProfiles.map((item) => (
                   <TouchableOpacity
-                    key={item.id}
+                    key={"F"}
                     style={styles.chatRow}
-                    onPress={() => openChatWith(item)}
+                    onPress={() => {}}
                   >
                     <View style={styles.avatar}>
                       <Text style={styles.avatarText}>
-                        {item.full_name.slice(0, 1).toUpperCase()}
+                        {"F"}
                       </Text>
                     </View>
                     <View style={styles.rowInfo}>
-                      <Text style={styles.rowName}>{item.full_name}</Text>
-                      <Text style={styles.rowSub}>{item.email}</Text>
+                      <Text style={styles.rowName}>{"F"}</Text>
+                      <Text style={styles.rowSub}>{"F"}</Text>
                     </View>
                     <Text style={styles.openHint}>فتح</Text>
                   </TouchableOpacity>
@@ -578,23 +578,72 @@ export default function App() {
                     <Text style={styles.callStatusModern}>{statusMsg || "جاري الاتصال..."}</Text>
 
                     <View style={styles.callActiveCrimsonBg}>
-      <View style={styles.callCrimsonHeader}>
+      <View style={{ alignItems: "flex-end", width: "100%", paddingHorizontal: 6 }}>
+      <Text style={{ color: "#f8fafc", fontSize: 16, fontWeight: "700" }}>
+        {"F"}
+      </Text>
+      <Text style={{ color: "#94a3b8", fontSize: 12, marginTop: 2 }}>
+        🔒 مشفرة تماماً بين الطرفين
+      </Text>
+    </View>
+    <View style={styles.callCrimsonHeader}>
         <View style={styles.callCrimsonAvatar}>
           <Text style={styles.callCrimsonInitial}>
-            {(((undefined as any)?.full_name || (undefined as any)?.username || (undefined as any)?.email || "U")[0] || "U").toUpperCase()}
+            {"F"}
           </Text>
         </View>
         <Text style={styles.callCrimsonName}>
-          {(undefined as any)?.full_name || (undefined as any)?.username || (undefined as any)?.email || "مستخدم"}
+          {"fowadtaha2"}
         </Text>
         <Text style={styles.callCrimsonSub}>
           {(statusMsg as any) || "جاري الاتصال..."}
         </Text>
       </View>
 
+      <View style={styles.callActiveCrimsonBg}>
+      <View style={styles.callTopBarRef}>
+        <View style={styles.callTopLeftIcons}>
+          <TouchableOpacity style={styles.callTopIconBtn} onPress={() => {}}>
+            <Text style={styles.callTopIconText}>⋮</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.callTopIconBtn} onPress={() => {}}>
+            <Text style={styles.callTopIconText}>+👤</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.callTopRightInfo}>
+          <Text style={styles.callTopTitleRef} numberOfLines={1}>
+            {((undefined as any)?.full_name || (undefined as any)?.username || (undefined as any)?.email || "fowadtaha2")}
+          </Text>
+          <Text style={styles.callTopEncRef}>
+            🔒 مشفرة تماماً بين الطرفين
+          </Text>
+        </View>
+
+        <TouchableOpacity style={styles.callTopCollapseBtn} onPress={() => {}}>
+          <Text style={styles.callTopIconText}>⌄</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.callCrimsonHeader}>
+        <View style={styles.callCrimsonAvatar}>
+          <Text style={styles.callCrimsonInitial}>{((((undefined as any)?.full_name || (undefined as any)?.username || (undefined as any)?.email || "F")[0] || "F").toUpperCase())}</Text>
+        </View>
+        <Text style={styles.callCrimsonName}>
+          {((undefined as any)?.full_name || (undefined as any)?.username || (undefined as any)?.email || "fowadtaha2")}
+        </Text>
+        <Text style={styles.callCrimsonSub}>
+          {(typeof statusMsg !== "undefined" && statusMsg) || "جارٍ الاتصال..."}
+        </Text>
+      </View>
+
       <View style={styles.callCrimsonBottomBar}>
-        <TouchableOpacity style={styles.callCrimsonCircleBtn} onPress={toggleCam}>
-          <Text style={styles.callCrimsonBtnLabel}>{camOff ? "كاميرا✕" : "كاميرا"}</Text>
+        <TouchableOpacity style={styles.callCrimsonEndBtn} onPress={endCall}>
+          <Text style={styles.callHangupTextModern}>📞✕</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.callCrimsonCircleBtn} onPress={playRemoteAudio}>
+          <Text style={styles.callCrimsonBtnLabel}>🔊</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -602,18 +651,15 @@ export default function App() {
           onPress={toggleMic}
         >
           <Text style={[styles.callCrimsonBtnLabel, micMuted && styles.callCrimsonBtnLabelActive]}>
-            {micMuted ? "صامت" : "مايك"}
+            {micMuted ? "🔇" : "🎤"}
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.callCrimsonCircleBtn} onPress={playRemoteAudio}>
-          <Text style={styles.callCrimsonBtnLabel}>صوت</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.callCrimsonEndBtn} onPress={endCall}>
-          <Text style={styles.callHangupTextModern}>✕</Text>
+        <TouchableOpacity style={styles.callCrimsonCircleBtn} onPress={toggleCam}>
+          <Text style={styles.callCrimsonBtnLabel}>{camOff ? "📷✕" : "📷"}</Text>
         </TouchableOpacity>
       </View>
+    </View>
     </View>
                   </View>
                 )}
@@ -708,36 +754,75 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   callActiveCrimsonBg: {
-    position: "absolute",
+    position: "fixed" as any,
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
     backgroundColor: "#242527",
     justifyContent: "space-between",
-    paddingTop: 22,
+    paddingTop: 24,
     paddingBottom: 24,
     paddingHorizontal: 18,
-    zIndex: 999,
+    zIndex: 9999,
+  },
+  callTopBarRef: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    paddingTop: 6,
+  },
+  callTopLeftIcons: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  callTopIconBtn: {
+    padding: 4,
+  },
+  callTopIconText: {
+    color: "#f3f4f6",
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  callTopRightInfo: {
+    flex: 1,
+    alignItems: "flex-end",
+    marginHorizontal: 12,
+  },
+  callTopTitleRef: {
+    color: "#f8fafc",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  callTopEncRef: {
+    color: "#cbd5e1",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  callTopCollapseBtn: {
+    padding: 4,
   },
   callCrimsonHeader: {
     alignItems: "center",
-    marginTop: 36,
+    justifyContent: "center",
+    marginTop: -24,
   },
   callCrimsonAvatar: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: "#34373b",
+    width: 118,
+    height: 118,
+    borderRadius: 59,
+    backgroundColor: "#37393d",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+    marginBottom: 18,
     borderWidth: 2,
-    borderColor: "#4b5057",
+    borderColor: "#4d5057",
   },
   callCrimsonInitial: {
     color: "#ffffff",
-    fontSize: 40,
+    fontSize: 42,
     fontWeight: "800",
   },
   callCrimsonName: {
@@ -751,22 +836,23 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "500",
     marginTop: 6,
+    textAlign: "center",
   },
   callCrimsonBottomBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: "#1b1c1e",
-    borderRadius: 34,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    marginBottom: 8,
+    borderRadius: 36,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 6,
   },
   callCrimsonCircleBtn: {
     width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: "#2d2f33",
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -775,25 +861,25 @@ const styles = StyleSheet.create({
   },
   callCrimsonBtnLabel: {
     color: "#f3f4f6",
-    fontSize: 12,
+    fontSize: 18,
     fontWeight: "700",
   },
   callCrimsonBtnLabelActive: {
     color: "#1b1c1e",
-    fontSize: 12,
+    fontSize: 18,
     fontWeight: "800",
   },
   callCrimsonEndBtn: {
-    width: 56,
-    height: 44,
-    borderRadius: 22,
+    width: 58,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: "#ef6c65",
     alignItems: "center",
     justifyContent: "center",
   },
   callHangupTextModern: {
     color: "#ffffff",
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: "800",
   },
   screen: { flex: 1, backgroundColor: "#0b141a" },
