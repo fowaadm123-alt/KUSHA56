@@ -444,7 +444,7 @@ export default function App() {
       if (isSelf) return false;
       if (!q) return true;
       return fName.includes(q) || fHandle.includes(q);
-    })).map((item) => (
+    }).map((item) => (
                   <View key={item.id} style={styles.friendRow}>
                     <TouchableOpacity onPress={() => setSelectedFriend(item)}>
                       <Text style={styles.suggestionName}>{item.name}</Text>
