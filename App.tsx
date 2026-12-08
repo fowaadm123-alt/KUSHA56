@@ -575,7 +575,7 @@ export default function App() {
                       {callMode === "video" ? "مكالمة فيديو مع " : "مكالمة صوتية مع "}
                       {peerName || peerEmail}
                     </Text>
-                    <Text style={styles.callStatusText}>{"\u0645\u062a\u0635\u0644 \u0627\u0644\u0622\u0646"}</Text>
+                    <Text style={styles.callStatusModern}>{statusMsg || "جاري الاتصال..."}</Text>
 
                     <View style={styles.callControlsRow}>
                       <TouchableOpacity style={styles.ctrlBtn} onPress={playRemoteAudio}>
@@ -684,6 +684,102 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  callOverlayModern: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#1b1c1e",
+    justifyContent: "space-between",
+    paddingTop: 18,
+    paddingBottom: 24,
+    paddingHorizontal: 18,
+    zIndex: 99,
+  },
+  callTopBarModern: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  callTopTitleBox: {
+    alignItems: "flex-end",
+  },
+  callTopNameModern: {
+    color: "#f1f5f9",
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  callTopSubModern: {
+    color: "#9ca3af",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  callCenterModern: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  callAvatarRingModern: {
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    backgroundColor: "#2c2f33",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+    borderWidth: 2,
+    borderColor: "#3f444b",
+  },
+  callAvatarInitialModern: {
+    color: "#ffffff",
+    fontSize: 40,
+    fontWeight: "800",
+  },
+  callCenterNameModern: {
+    color: "#f8fafc",
+    fontSize: 22,
+    fontWeight: "700",
+  },
+  callStatusModern: {
+    color: "#cbd5e1",
+    fontSize: 15,
+    marginTop: 6,
+  },
+  callBottomBarModern: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#26282b",
+    borderRadius: 28,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  callIconBtnModern: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#323539",
+  },
+  callIconTextModern: {
+    color: "#f3f4f6",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  callHangupBtnModern: {
+    width: 52,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#ef5350",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  callHangupTextModern: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "800",
+  },
   screen: { flex: 1, backgroundColor: "#0b141a" },
   header: {
     flexDirection: "row-reverse",
