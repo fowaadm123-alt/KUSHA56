@@ -741,6 +741,17 @@ export default function App() {
   );
 }
 
+function renderCallPortal(node: any) {
+  if (typeof document !== "undefined" && document.body) {
+    try {
+      const req = (globalThis as any).require;
+      const portalFn = req ? req("react-dom")?.createPortal : null;
+      if (typeof portalFn === "function") return portalFn(node, document.body);
+    } catch {}
+  }
+  return node;
+}
+
 const styles = StyleSheet.create({
   callStatusModern: {
     color: "#cbd5e1",
@@ -757,9 +768,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: "100vw" as any,
     height: "100vh" as any,
-    backgroundColor: "#14191c",
+    backgroundColor: "#242527",
     justifyContent: "space-between",
-    paddingTop: 28,
+    paddingTop: 24,
     paddingBottom: 24,
     paddingHorizontal: 18,
     zIndex: 999999,
