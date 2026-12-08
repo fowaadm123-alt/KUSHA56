@@ -84,6 +84,10 @@ export default function App() {
   };
 
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
+  const openFriendPageByName = (name: string) => {
+    const found = friends.find((f) => f.name === name);
+    setSelectedFriend(found || { id: "u_" + name, name, handle: "@kusha_user", mutual: "عضو في KUSHA56", bio: "حساب في شبكة KUSHA56.", postsCount: 8, followersCount: "250", followingCount: 90, followed: false });
+  };
 
   const loadSupabaseData = async (activeEmail: string) => {
     if (!supabase?.from) return;
@@ -341,7 +345,8 @@ export default function App() {
             </View>
             {callType && callRoomUrl && (
               <View style={styles.activeCallBanner}>
-                <Text style={styles.activeCallText}>{callType === "video" ? "📹 فيديو" : "📞 صوتي"}</Text>
+                <Text style={styles.activeCallText}>{callType === "video" ? "📹 فيديو: " + (chatPeerName || "") : "📞 صوتي: " + (chatPeerName || "")}</Text>
+                {typeof document !== "undefined" && callRoomUrl ? React.createElement("iframe", { src: callRoomUrl, allow: "camera; microphone; fullscreen; autoplay", style: { width: "100%", height: 260, border: 0, borderRadius: 8, marginTop: 6 } }) : null}
                 <TouchableOpacity style={styles.endCallBtn} onPress={() => { setCallType(null); setCallRoomUrl(null); }}><Text style={styles.endCallText}>إنهاء</Text></TouchableOpacity>
               </View>
             )}
