@@ -18,6 +18,14 @@ type ProfileItem = {
   full_name: string;
 };
 
+type ChatMessage = {
+  id: number | string;
+  sender_email: string;
+  receiver_email: string;
+  body: string;
+  created_at?: string;
+};
+
 export default function App() {
   const [userEmail, setUserEmail] = useState<string>("");
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
@@ -33,10 +41,17 @@ export default function App() {
   const [loadingProfiles, setLoadingProfiles] = useState<boolean>(false);
   const [dbInfo, setDbInfo] = useState<string>("");
 
+  const [peerEmail, setPeerEmail] = useState<string>("");
+  const [peerName, setPeerName] = useState<string>("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draftMsg, setDraftMsg] = useState<string>("");
+  const [sendingMsg, setSendingMsg] = useState<boolean>(false);
+  const [chatError, setChatError] = useState<string>("");
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const em = data?.session?.user?.email || "";
-      if (em) setUserEmail(em);
+      if (em) setUserEmail(em.toLowerCase());
     });
   }, []);
 
@@ -97,6 +112,78 @@ export default function App() {
     };
   }, [tab, query]);
 
+  useEffect(() => {
+    if (!userEmail || !peerEmail) return;
+    let active = true;
+    const me = userEmail.toLowerCase();
+    const other = peerEmail.toLowerCase();
+
+    const fetchThread = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("messages")
+          .select("id, sender_email, receiver_email, body, created_at")
+          .or(
+            `and(sender_email.eq.${me},receiver_email.eq.${other}),and(sender_email.eq.${other},receiver_email.eq.${me})`
+          )
+          .order("id", { ascending: true })
+          .limit(100);
+
+        if (!active) return;
+        if (error) {
+          setChatError("تعذر تحميل الرسائل: " + error.message);
+        } else {
+          setChatError("");
+          setMessages(Array.isArray(data) ? data : []);
+        }
+      } catch (_) {}
+    };
+
+    fetchThread();
+    const timer = setInterval(fetchThread, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [userEmail, peerEmail]);
+
+  const openChatWith = (target: ProfileItem) => {
+    setPeerEmail(target.email.toLowerCase());
+    setPeerName(target.full_name || target.username || target.email);
+    setTab("chats");
+  };
+
+  const handleSendMessage = async () => {
+    const text = draftMsg.trim();
+    if (!text || !userEmail || !peerEmail) return;
+    setSendingMsg(true);
+    setChatError("");
+    try {
+      const payload = {
+        sender_email: userEmail.toLowerCase(),
+        receiver_email: peerEmail.toLowerCase(),
+        body: text,
+      };
+      const { data, error } = await supabase
+        .from("messages")
+        .insert(payload)
+        .select("id, sender_email, receiver_email, body, created_at")
+        .single();
+
+      if (error) {
+        setChatError("تعذر إرسال الرسالة: " + error.message);
+      } else {
+        setDraftMsg("");
+        setMessages((prev) => [
+          ...prev,
+          data || { ...payload, id: Date.now() },
+        ]);
+      }
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
   const handleAuth = async () => {
     const cleanEmail = emailInput.trim().toLowerCase();
     if (!cleanEmail.includes("@") || passwordInput.length < 6) {
@@ -114,7 +201,7 @@ export default function App() {
         if (error) {
           setStatusMsg("بيانات الدخول غير صحيحة: " + error.message);
         } else {
-          setUserEmail(data.user?.email || cleanEmail);
+          setUserEmail((data.user?.email || cleanEmail).toLowerCase());
         }
       } else {
         const cleanUser =
@@ -131,7 +218,7 @@ export default function App() {
             username: cleanUser,
             full_name: cleanUser,
           });
-          setUserEmail(data.user?.email || cleanEmail);
+          setUserEmail((data.user?.email || cleanEmail).toLowerCase());
         }
       }
     } finally {
@@ -143,6 +230,8 @@ export default function App() {
     await supabase.auth.signOut();
     setUserEmail("");
     setPasswordInput("");
+    setPeerEmail("");
+    setMessages([]);
   };
 
   if (!userEmail) {
@@ -227,7 +316,7 @@ export default function App() {
         <Text style={styles.headerUser}>{userEmail}</Text>
       </View>
 
-      {tab !== "profile" && (
+      {tab === "search" && (
         <View style={styles.searchWrap}>
           <TextInput
             style={styles.searchInput}
@@ -264,7 +353,7 @@ export default function App() {
                 </View>
                 <TouchableOpacity
                   style={styles.actionPill}
-                  onPress={() => setTab("chats")}
+                  onPress={() => openChatWith(item)}
                 >
                   <Text style={styles.actionPillText}>مراسلة</Text>
                 </TouchableOpacity>
@@ -274,11 +363,85 @@ export default function App() {
         )}
 
         {tab === "chats" && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>الدردشات</Text>
-            <Text style={styles.emptyText}>
-              واجهة الدردشات جاهزة — في الخطوة 2 سنربط إرسال واستقبال الرسائل الفورية.
-            </Text>
+          <View style={{ marginTop: 10 }}>
+            {!peerEmail ? (
+              <View>
+                <Text style={styles.sectionHeading}>اختر حساباً لبدء الدردشة</Text>
+                {visibleProfiles.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={styles.chatRow}
+                    onPress={() => openChatWith(item)}
+                  >
+                    <View style={styles.avatar}>
+                      <Text style={styles.avatarText}>
+                        {item.full_name.slice(0, 1).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={styles.rowInfo}>
+                      <Text style={styles.rowName}>{item.full_name}</Text>
+                      <Text style={styles.rowSub}>{item.email}</Text>
+                    </View>
+                    <Text style={styles.openHint}>فتح</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : (
+              <View style={styles.threadBox}>
+                <View style={styles.threadTop}>
+                  <TouchableOpacity onPress={() => setPeerEmail("")}>
+                    <Text style={styles.backLink}>← القائمة</Text>
+                  </TouchableOpacity>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={styles.rowName}>{peerName}</Text>
+                    <Text style={styles.rowSub}>{peerEmail}</Text>
+                  </View>
+                </View>
+
+                {!!chatError && <Text style={styles.errorText}>{chatError}</Text>}
+
+                <View style={styles.messagesList}>
+                  {messages.length === 0 && (
+                    <Text style={styles.emptyText}>لا توجد رسائل بعد، ابدأ المحادثة</Text>
+                  )}
+                  {messages.map((m) => {
+                    const mine =
+                      String(m.sender_email || "").toLowerCase() ===
+                      userEmail.toLowerCase();
+                    return (
+                      <View
+                        key={String(m.id)}
+                        style={[
+                          styles.bubble,
+                          mine ? styles.bubbleMine : styles.bubbleOther,
+                        ]}
+                      >
+                        <Text style={styles.bubbleText}>{m.body}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.composerRow}>
+                  <TextInput
+                    style={styles.composerInput}
+                    placeholder="اكتب رسالة..."
+                    placeholderTextColor="#8696a0"
+                    value={draftMsg}
+                    onChangeText={setDraftMsg}
+                  />
+                  <TouchableOpacity
+                    style={styles.sendBtn}
+                    onPress={handleSendMessage}
+                    disabled={sendingMsg}
+                  >
+                    <Text style={styles.sendBtnText}>
+                      {sendingMsg ? "..." : "إرسال"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
           </View>
         )}
 
@@ -353,6 +516,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   body: { flex: 1, paddingHorizontal: 12 },
+  sectionHeading: {
+    color: "#e9edef",
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "right",
+    marginBottom: 8,
+  },
+  openHint: { color: "#25d366", fontSize: 13, fontWeight: "700" },
   chatRow: {
     flexDirection: "row-reverse",
     alignItems: "center",
@@ -381,6 +552,59 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   actionPillText: { color: "#0b141a", fontWeight: "700", fontSize: 13 },
+  threadBox: {
+    backgroundColor: "#111b21",
+    borderRadius: 14,
+    padding: 12,
+  },
+  threadTop: {
+    flexDirection: "row-reverse",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#202c33",
+  },
+  backLink: { color: "#25d366", fontSize: 14, fontWeight: "700" },
+  messagesList: { minHeight: 180, paddingVertical: 10 },
+  bubble: {
+    maxWidth: "82%",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  bubbleMine: {
+    backgroundColor: "#005c4b",
+    alignSelf: "flex-start",
+  },
+  bubbleOther: {
+    backgroundColor: "#202c33",
+    alignSelf: "flex-end",
+  },
+  bubbleText: { color: "#e9edef", fontSize: 14, textAlign: "right" },
+  composerRow: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    marginTop: 6,
+  },
+  composerInput: {
+    flex: 1,
+    backgroundColor: "#202c33",
+    color: "#e9edef",
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    textAlign: "right",
+    marginLeft: 8,
+  },
+  sendBtn: {
+    backgroundColor: "#25d366",
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  sendBtnText: { color: "#0b141a", fontWeight: "700" },
   emptyText: {
     color: "#8696a0",
     textAlign: "center",
