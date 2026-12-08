@@ -33,6 +33,7 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<"home" | "friends" | "inbox" | "profile">("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
+  const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
   const [quickPost, setQuickPost] = useState("");
 
   const [friends, setFriends] = useState([
@@ -363,7 +364,7 @@ export default function App() {
               <View style={styles.panelCard}>
                 <Text style={styles.panelTitle}>الأصدقاء والناشرون</Text>
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={setFriendSearchQuery} />
-                {friends.filter((f) => !friendSearchQuery.trim() || f.name.toLowerCase().includes(friendSearchQuery.trim().toLowerCase()) || f.handle.toLowerCase().includes(friendSearchQuery.trim().toLowerCase())).map((item) => (
+                {[...friends, ...remoteUsers].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => !friendSearchQuery.trim() || f.name.toLowerCase().includes(friendSearchQuery.trim().toLowerCase()) || f.handle.toLowerCase().includes(friendSearchQuery.trim().toLowerCase())).map((item) => (
                   <View key={item.id} style={styles.friendRow}>
                     <TouchableOpacity onPress={() => setSelectedFriend(item)}>
                       <Text style={styles.suggestionName}>{item.name}</Text>
