@@ -684,6 +684,85 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  callActiveCrimsonBg: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#d63b2f",
+    justifyContent: "space-between",
+    paddingTop: 28,
+    paddingBottom: 28,
+    paddingHorizontal: 20,
+    zIndex: 99,
+  },
+  callCrimsonHeader: {
+    alignItems: "center",
+  },
+  callCrimsonAvatar: {
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.45)",
+  },
+  callCrimsonInitial: {
+    color: "#ffffff",
+    fontSize: 38,
+    fontWeight: "800",
+  },
+  callCrimsonName: {
+    color: "#ffffff",
+    fontSize: 24,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  callCrimsonSub: {
+    color: "rgba(255,255,255,0.92)",
+    fontSize: 15,
+    fontWeight: "600",
+    marginTop: 6,
+  },
+  callCrimsonBottomBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 6,
+  },
+  callCrimsonCircleBtn: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(32, 24, 24, 0.52)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  callCrimsonCircleActive: {
+    backgroundColor: "#ffffff",
+  },
+  callCrimsonBtnLabel: {
+    color: "#ffffff",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  callCrimsonBtnLabelActive: {
+    color: "#1b1c1e",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  callCrimsonEndBtn: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: "#e53935",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   callOverlayModern: {
     position: "absolute",
     top: 0,
