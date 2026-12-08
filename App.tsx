@@ -14,6 +14,7 @@ import {
 type TabKey = "home" | "search" | "create" | "chats" | "profile";
 type FilterKey = "all" | "photos" | "videos" | "posts";
 type CallMode = "audio" | "video";
+type ReceiptStatus = "delivered" | "read";
 
 type StoryItem = {
   id: string;
@@ -45,12 +46,13 @@ type ChatThread = {
 
 type ChatMsg = {
   id: string;
-  kind: "text" | "audio";
+  kind: "text" | "audio" | "deleted";
   text: string;
   audioUrl?: string;
   durationSec?: number;
   mine: boolean;
   time: string;
+  status?: ReceiptStatus;
 };
 
 const STORIES: StoryItem[] = [
@@ -159,13 +161,21 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [draftPost, setDraftPost] = useState("");
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
+  const [ringEnabled, setRingEnabled] = useState(true);
 
   const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
   const [openThread, setOpenThread] = useState<ChatThread | null>(null);
   const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({
     c1: [
       { id: "m1", kind: "text", text: "هلا", mine: false, time: "12:40" },
-      { id: "m2", kind: "text", text: "هلا بك", mine: true, time: "12:41" },
+      {
+        id: "m2",
+        kind: "text",
+        text: "هلا بك",
+        mine: true,
+        time: "12:41",
+        status: "read",
+      },
     ],
     c2: [
       {
@@ -175,8 +185,20 @@ export default function App() {
         mine: false,
         time: "12:20",
       },
+      {
+        id: "m4",
+        kind: "text",
+        text: "تم استلام رسالتك",
+        mine: true,
+        time: "12:22",
+        status: "delivered",
+      },
     ],
   });
+  const [selectedMsgForDelete, setSelectedMsgForDelete] = useState<{
+    threadId: string;
+    msg: ChatMsg;
+  } | null>(null);
   const [chatInput, setChatInput] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -185,6 +207,8 @@ export default function App() {
   const recorderRef = useRef<any>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const ringIntervalRef = useRef<any>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const [callPeer, setCallPeer] = useState<string | null>(null);
   const [callMode, setCallMode] = useState<CallMode>("audio");
@@ -199,11 +223,74 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      stopCallRingtone();
       cleanupMediaAndCall();
     };
   }, []);
 
+  const getAudioContext = (): AudioContext | null => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return null;
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new Ctx();
+    }
+    if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
+      audioCtxRef.current.resume().catch(() => {});
+    }
+    return audioCtxRef.current;
+  };
+
+  const playTone = (freq: number, durationMs: number, delaySec = 0) => {
+    if (!ringEnabled) return;
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const startAt = ctx.currentTime + delaySec;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, startAt);
+
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.08, startAt + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + durationMs / 1000);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startAt);
+      osc.stop(startAt + durationMs / 1000 + 0.02);
+    } catch {}
+  };
+
+  const playMessageChime = () => {
+    playTone(740, 130, 0);
+    playTone(988, 170, 0.14);
+  };
+
+  const playRingBurst = () => {
+    playTone(587.33, 220, 0);
+    playTone(783.99, 260, 0.24);
+  };
+
+  const startCallRingtone = () => {
+    stopCallRingtone();
+    if (!ringEnabled) return;
+    playRingBurst();
+    ringIntervalRef.current = setInterval(() => {
+      playRingBurst();
+    }, 1800);
+  };
+
+  const stopCallRingtone = () => {
+    if (ringIntervalRef.current) {
+      clearInterval(ringIntervalRef.current);
+      ringIntervalRef.current = null;
+    }
+  };
+
   const cleanupMediaAndCall = () => {
+    stopCallRingtone();
     try {
       if (pcRef.current) {
         pcRef.current.close();
@@ -257,13 +344,18 @@ export default function App() {
     setCallMode(mode);
     setMuted(false);
     setCameraOff(mode === "audio");
+    startCallRingtone();
     setCallStatus(
       mode === "video"
-        ? "تهيئة الكاميرا والصوت وخادم ICE..."
-        : "تهيئة الميكروفون وخادم ICE..."
+        ? "رنين مكالمة فيديو · تهيئة الكاميرا والصوت..."
+        : "رنين مكالمة صوتية · تهيئة الميكروفون..."
     );
 
-    if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+    if (
+      Platform.OS === "web" &&
+      typeof navigator !== "undefined" &&
+      navigator.mediaDevices?.getUserMedia
+    ) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
@@ -286,6 +378,7 @@ export default function App() {
         pc.ontrack = (event) => {
           const [remoteStream] = event.streams;
           if (remoteStream && remoteAudioRef.current) {
+            stopCallRingtone();
             remoteAudioRef.current.srcObject = remoteStream;
             remoteAudioRef.current.play().catch(() => {});
           }
@@ -294,10 +387,12 @@ export default function App() {
         pc.oniceconnectionstatechange = () => {
           const st = pc.iceConnectionState;
           if (st === "connected" || st === "completed") {
+            stopCallRingtone();
             setCallStatus("متصل عبر خادم الوسائط");
           } else if (st === "checking") {
-            setCallStatus("جارٍ التحقق من المسار عبر STUN...");
+            setCallStatus("رنين · جارٍ التحقق من المسار...");
           } else if (st === "failed" || st === "disconnected") {
+            stopCallRingtone();
             setCallStatus("انقطع الاتصال أو تعذر الوصول للطرف الآخر");
           }
         };
@@ -306,14 +401,14 @@ export default function App() {
         await pc.setLocalDescription(offer);
         setCallStatus(
           mode === "video"
-            ? "بث الفيديو والصوت جاهز · بانتظار الطرف الآخر"
-            : "القناة الصوتية جاهزة · بانتظار الطرف الآخر"
+            ? "رنين فيديو · بانتظار رد الطرف الآخر"
+            : "رنين صوتي · بانتظار رد الطرف الآخر"
         );
       } catch {
-        setCallStatus("تعذر الوصول للميكروفون أو الكاميرا · تحقق من الأذونات");
+        setCallStatus("رنين نشط · تعذر الوصول للميكروفون أو الكاميرا");
       }
     } else {
-      setCallStatus(mode === "video" ? "مكالمة فيديو" : "مكالمة صوتية");
+      setCallStatus(mode === "video" ? "رنين مكالمة فيديو" : "رنين مكالمة صوتية");
     }
   };
 
@@ -349,7 +444,105 @@ export default function App() {
     setCallStatus("جارٍ الاتصال...");
   };
 
+  const openChatThread = (thread: ChatThread) => {
+    setOpenThread(thread);
+    setSelectedMsgForDelete(null);
+    setThreads((prev) =>
+      prev.map((t) => (t.id === thread.id ? { ...t, unread: 0 } : t))
+    );
+    setMessagesByThread((prev) => ({
+      ...prev,
+      [thread.id]: (prev[thread.id] || []).map((m) =>
+        m.mine ? { ...m, status: "read" } : m
+      ),
+    }));
+  };
+
+  const toggleMessageReceipt = (threadId: string, msgId: string) => {
+    setMessagesByThread((prev) => ({
+      ...prev,
+      [threadId]: (prev[threadId] || []).map((m) => {
+        if (m.id !== msgId || !m.mine) return m;
+        return {
+          ...m,
+          status: m.status === "read" ? "delivered" : "read",
+        };
+      }),
+    }));
+  };
+
+  const handleDeleteForMe = () => {
+    if (!selectedMsgForDelete) return;
+    const { threadId, msg } = selectedMsgForDelete;
+    if (playingMsgId === msg.id) {
+      audioPlayerRef.current?.pause();
+      setPlayingMsgId(null);
+    }
+    setMessagesByThread((prev) => {
+      const nextList = (prev[threadId] || []).filter((m) => m.id !== msg.id);
+      const lastItem = nextList[nextList.length - 1];
+      setThreads((tPrev) =>
+        tPrev.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                lastMessage: lastItem
+                  ? lastItem.kind === "deleted"
+                    ? "تم حذف رسالة"
+                    : lastItem.kind === "audio"
+                    ? `🎤 ${lastItem.text}`
+                    : lastItem.text
+                  : "لا توجد رسائل",
+              }
+            : t
+        )
+      );
+      return {
+        ...prev,
+        [threadId]: nextList,
+      };
+    });
+    setSelectedMsgForDelete(null);
+  };
+
+  const handleDeleteForEveryone = () => {
+    if (!selectedMsgForDelete) return;
+    const { threadId, msg } = selectedMsgForDelete;
+    if (playingMsgId === msg.id) {
+      audioPlayerRef.current?.pause();
+      setPlayingMsgId(null);
+    }
+    setMessagesByThread((prev) => {
+      const nextList = (prev[threadId] || []).map((m) =>
+        m.id === msg.id
+          ? {
+              ...m,
+              kind: "deleted" as const,
+              text: "تم حذف هذه الرسالة",
+              audioUrl: undefined,
+            }
+          : m
+      );
+      const lastItem = nextList[nextList.length - 1];
+      if (lastItem && lastItem.id === msg.id) {
+        setThreads((tPrev) =>
+          tPrev.map((t) =>
+            t.id === threadId
+              ? { ...t, lastMessage: "🚫 تم حذف هذه الرسالة", time: "الآن" }
+              : t
+          )
+        );
+      }
+      return {
+        ...prev,
+        [threadId]: nextList,
+      };
+    });
+    setSelectedMsgForDelete(null);
+  };
+
   const appendMessageToThread = (threadId: string, msg: ChatMsg, previewText: string) => {
+    playMessageChime();
     setMessagesByThread((prev) => ({
       ...prev,
       [threadId]: [...(prev[threadId] || []), msg],
@@ -373,6 +566,7 @@ export default function App() {
         text: clean,
         mine: true,
         time: "الآن",
+        status: "delivered",
       },
       clean
     );
@@ -391,6 +585,7 @@ export default function App() {
         durationSec: safeDur,
         mine: true,
         time: "الآن",
+        status: "delivered",
       },
       `🎤 تسجيل صوتي (${safeDur}ث)`
     );
@@ -435,9 +630,7 @@ export default function App() {
           };
 
           mr.start();
-        } catch {
-          // يستمر العداد حتى لو لم يمنح المتصفح إذن الميكروفون
-        }
+        } catch {}
       }
     } else {
       const dur = Math.max(1, recordSeconds);
@@ -461,6 +654,7 @@ export default function App() {
   };
 
   const togglePlayAudio = (msg: ChatMsg) => {
+    if (msg.kind === "deleted") return;
     if (!msg.audioUrl || typeof Audio === "undefined") {
       setPlayingMsgId((prev) => (prev === msg.id ? null : msg.id));
       return;
@@ -491,7 +685,10 @@ export default function App() {
         <View style={styles.topHeader}>
           <TouchableOpacity
             style={styles.bellBtn}
-            onPress={() => setActiveTab("chats")}
+            onPress={() => {
+              playMessageChime();
+              setActiveTab("chats");
+            }}
           >
             <Text style={styles.bellIcon}>🔔</Text>
             <View style={styles.notifBadge}>
@@ -719,7 +916,7 @@ export default function App() {
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={styles.threadCard}
-                onPress={() => setOpenThread(item)}
+                onPress={() => openChatThread(item)}
               >
                 <View style={styles.threadActions}>
                   <TouchableOpacity
@@ -769,6 +966,7 @@ export default function App() {
                 }
                 setIsRecording(false);
                 setRecordSeconds(0);
+                setSelectedMsgForDelete(null);
                 setOpenThread(null);
               }}
             >
@@ -777,7 +975,9 @@ export default function App() {
 
             <View style={styles.chatRoomPeer}>
               <Text style={styles.chatRoomName}>{openThread.name}</Text>
-              <Text style={styles.chatRoomSub}>{openThread.handle}</Text>
+              <Text style={styles.chatRoomSub}>
+                {openThread.handle} · اضغط مطولاً على الرسالة للحذف
+              </Text>
             </View>
 
             <View style={styles.roomCallBtns}>
@@ -803,17 +1003,33 @@ export default function App() {
             contentContainerStyle={styles.messagesContent}
             renderItem={({ item }) => {
               const isPlaying = playingMsgId === item.id;
+              const isRead = item.status === "read";
+              const isDeleted = item.kind === "deleted";
+              const isTargeted = selectedMsgForDelete?.msg.id === item.id;
+
               return (
-                <View
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  delayLongPress={320}
+                  onLongPress={() =>
+                    setSelectedMsgForDelete({ threadId: openThread.id, msg: item })
+                  }
                   style={[
                     styles.msgBubble,
                     item.mine ? styles.msgMine : styles.msgTheirs,
+                    isDeleted && styles.msgDeletedBubble,
+                    isTargeted && styles.msgSelectedRing,
                   ]}
                 >
-                  {item.kind === "audio" ? (
+                  {isDeleted ? (
+                    <Text style={styles.msgDeletedText}>🚫 تم حذف هذه الرسالة</Text>
+                  ) : item.kind === "audio" ? (
                     <TouchableOpacity
                       style={styles.audioRow}
                       onPress={() => togglePlayAudio(item)}
+                      onLongPress={() =>
+                        setSelectedMsgForDelete({ threadId: openThread.id, msg: item })
+                      }
                     >
                       <Text style={styles.audioPlayBtn}>
                         {isPlaying ? "⏸ إيقاف" : "▶ تشغيل"}
@@ -823,11 +1039,58 @@ export default function App() {
                   ) : (
                     <Text style={styles.msgText}>{item.text}</Text>
                   )}
-                  <Text style={styles.msgTime}>{item.time}</Text>
-                </View>
+
+                  <View style={styles.msgMetaRow}>
+                    <Text style={styles.msgTime}>{item.time}</Text>
+                    {item.mine && !isDeleted && (
+                      <TouchableOpacity
+                        onPress={() => toggleMessageReceipt(openThread.id, item.id)}
+                      >
+                        <Text
+                          style={[
+                            styles.checkMark,
+                            isRead ? styles.checkRead : styles.checkDelivered,
+                          ]}
+                        >
+                          {isRead ? "✓✓" : "✓"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </TouchableOpacity>
               );
             }}
           />
+
+          {selectedMsgForDelete && (
+            <View style={styles.deleteSheet}>
+              <Text style={styles.deleteSheetTitle}>
+                حذف الرسالة: «{selectedMsgForDelete.msg.text}»
+              </Text>
+              <View style={styles.deleteActionsRow}>
+                <TouchableOpacity
+                  style={styles.deleteForMeBtn}
+                  onPress={handleDeleteForMe}
+                >
+                  <Text style={styles.deleteBtnText}>حذف لدي</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.deleteForAllBtn}
+                  onPress={handleDeleteForEveryone}
+                >
+                  <Text style={styles.deleteBtnText}>حذف لدى الجميع</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.cancelDeleteBtn}
+                  onPress={() => setSelectedMsgForDelete(null)}
+                >
+                  <Text style={styles.cancelDeleteText}>إلغاء</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
 
           <View style={styles.chatComposer}>
             <TouchableOpacity
@@ -862,7 +1125,21 @@ export default function App() {
       {activeTab === "profile" && (
         <View style={styles.panelBox}>
           <Text style={styles.panelHeading}>ملفي الشخصي</Text>
-          <Text style={styles.panelHint}>الاتصالات والتسجيل الصوتي مفعّلان</Text>
+          <TouchableOpacity
+            style={styles.primaryActionBtn}
+            onPress={() => {
+              const next = !ringEnabled;
+              setRingEnabled(next);
+              if (next) playMessageChime();
+              else stopCallRingtone();
+            }}
+          >
+            <Text style={styles.primaryActionText}>
+              {ringEnabled
+                ? "🔔 رنين الرسائل والمكالمات: مفعّل"
+                : "🔕 رنين الرسائل والمكالمات: مكتوم"}
+            </Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -1561,7 +1838,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 16,
-    gap: 4,
+    gap: 6,
   },
   msgMine: {
     alignSelf: "flex-end",
@@ -1572,6 +1849,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#16112c",
     borderWidth: 1,
     borderColor: "#261e47",
+  },
+  msgDeletedBubble: {
+    backgroundColor: "#141026",
+    borderWidth: 1,
+    borderStyle: "dashed" as any,
+    borderColor: "#3b2f6b",
+  },
+  msgSelectedRing: {
+    borderWidth: 2,
+    borderColor: "#f43f5e",
+  },
+  msgDeletedText: {
+    color: "#94a3b8",
+    fontSize: 13,
+    fontStyle: "italic",
+    textAlign: "right",
   },
   audioRow: {
     flexDirection: "row",
@@ -1592,10 +1885,73 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: "right",
   },
+  msgMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 6,
+  },
   msgTime: {
     color: "#cbd5e1",
     fontSize: 10,
-    alignSelf: "flex-start",
+  },
+  checkMark: {
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  checkDelivered: {
+    color: "#cbd5e1",
+  },
+  checkRead: {
+    color: "#38bdf8",
+  },
+  deleteSheet: {
+    backgroundColor: "#141026",
+    borderTopWidth: 1,
+    borderTopColor: "#2c2254",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  deleteSheetTitle: {
+    color: "#e2e8f0",
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "right",
+  },
+  deleteActionsRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 8,
+  },
+  deleteForMeBtn: {
+    backgroundColor: "#334155",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  deleteForAllBtn: {
+    backgroundColor: "#dc2626",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  deleteBtnText: {
+    color: "#ffffff",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  cancelDeleteBtn: {
+    backgroundColor: "#1e173b",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  cancelDeleteText: {
+    color: "#cbd5e1",
+    fontSize: 12,
+    fontWeight: "700",
   },
   chatComposer: {
     flexDirection: "row",
