@@ -58,6 +58,35 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
+  // KUSHA_FORCE_PROFILES_SYNC_V3
+  useEffect(() => {
+    let cancelled = false;
+    const loadProfiles = async () => {
+      try {
+        if (typeof supabase === "undefined" || !supabase || typeof supabase.from !== "function") return;
+        const { data, error } = await supabase.from("profiles").select("email, username, full_name").limit(100);
+        if (cancelled || error || !Array.isArray(data)) return;
+        setRemoteUsers(data.map((p: any, idx: number) => {
+          const uname = String(p?.username || "").replace(/^@/, "").trim();
+          const mail = String(p?.email || "").trim();
+          const title = String(p?.full_name || uname || mail || ("مستخدم " + (idx + 1))).trim();
+          const base = uname || (mail.includes("@") ? mail.split("@")[0] : ("user" + (idx + 1)));
+          return {
+            id: mail || ("p_" + idx),
+            name: title,
+            full_name: p?.full_name || "",
+            username: base,
+            handle: "@" + base,
+            email: mail,
+            followers: 0,
+            following: false
+          };
+        }));
+      } catch (_) {}
+    };
+    loadProfiles();
+    return () => { cancelled = true; };
+  }, [bottomTab, friendSearchQuery]);
   // KUSHA_FETCH_PROFILES_V2
   useEffect(() => {
     let alive = true;
@@ -560,17 +589,16 @@ export default function App() {
                 <Text style={styles.panelTitle}>الأصدقاء والناشرون</Text>
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={(txt: string) => { if (typeof setFriendSearchQuery === "function") setFriendSearchQuery(txt); try { kushaSyncProfilesToRemoteUsers(); } catch (_) {} }} />
                 {[...friends, ...remoteUsers].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => {
-      const q = (friendSearchQuery || "").trim().toLowerCase().replace(/^@/, "");
-    const meName = (((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")) || "").trim().toLowerCase();
-    const meHandle = (((typeof username !== "undefined" ? username : "") || "")).replace(/^@/, "").trim().toLowerCase();
-    const fName = String((f as any)?.name || (f as any)?.full_name || "").toLowerCase();
-    const fUser = String((f as any)?.username || "").replace(/^@/, "").toLowerCase();
-    const fEmail = String((f as any)?.email || "").toLowerCase();
-    const fHandle = String((f as any)?.handle || fUser || "").replace(/^@/, "").toLowerCase();
-    const isSelf = (meName && fName === meName) || (meHandle && fHandle === meHandle);
-    if (isSelf) return false;
-    if (!q) return true;
-    return fName.includes(q) || fHandle.includes(q) || fUser.includes(q) || fEmail.includes(q);
+      const q = String(friendSearchQuery || "").trim().toLowerCase().replace(/^@/, "");
+      const meName = String((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")).trim().toLowerCase();
+      const meUser = String((typeof username !== "undefined" ? username : "")).replace(/^@/, "").trim().toLowerCase();
+      const fName = String((f as any)?.name || (f as any)?.full_name || "").trim().toLowerCase();
+      const fUser = String((f as any)?.username || "").replace(/^@/, "").trim().toLowerCase();
+      const fHandle = String((f as any)?.handle || fUser || "").replace(/^@/, "").trim().toLowerCase();
+      const fEmail = String((f as any)?.email || "").trim().toLowerCase();
+      if ((meName && fName === meName) || (meUser && (fUser === meUser || fHandle === meUser))) return false;
+      if (!q) return true;
+      return fName.includes(q) || fUser.includes(q) || fHandle.includes(q) || fEmail.includes(q);
     }).map((item) => (
                   <View key={item.id} style={styles.friendRow}>
                     <TouchableOpacity onPress={() => setSelectedFriend(item)}>
