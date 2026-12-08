@@ -23,6 +23,15 @@ type StoryItem = {
   badge: string;
 };
 
+type FriendProfile = {
+  id: string;
+  name: string;
+  bio: string;
+  statusText: string;
+  postsCount: number;
+  friendsCount: number;
+};
+
 type PostItem = {
   id: string;
   author: string;
@@ -38,7 +47,6 @@ type PostItem = {
 type ChatThread = {
   id: string;
   name: string;
-  handle: string;
   lastMessage: string;
   time: string;
   unread: number;
@@ -60,6 +68,49 @@ const STORIES: StoryItem[] = [
   { id: "s2", name: "سارة", ringColor: "#3b82f6", badge: "أفق" },
   { id: "s3", name: "محمد", ringColor: "#ec4899", badge: "لقطة" },
   { id: "s4", name: "ليلى", ringColor: "#06b6d4", badge: "بحيرة" },
+];
+
+const FRIENDS_LIST: FriendProfile[] = [
+  {
+    id: "f1",
+    name: "أحمد الشمري",
+    bio: "مصور ومحب للهدوء والغروب",
+    statusText: "متصل الآن",
+    postsCount: 48,
+    friendsCount: 215,
+  },
+  {
+    id: "f2",
+    name: "سارة العتيبي",
+    bio: "مهتمة بالتصميم والواجهات الداكنة",
+    statusText: "نشطة منذ قليل",
+    postsCount: 63,
+    friendsCount: 340,
+  },
+  {
+    id: "f3",
+    name: "فؤاد طه",
+    bio: "مطور تطبيقات ومجرب أداء",
+    statusText: "متصل الآن",
+    postsCount: 31,
+    friendsCount: 128,
+  },
+  {
+    id: "f4",
+    name: "محمد",
+    bio: "لقطات يومية سريعة",
+    statusText: "آخر ظهور اليوم",
+    postsCount: 19,
+    friendsCount: 94,
+  },
+  {
+    id: "f5",
+    name: "ليلى",
+    bio: "رحلات وطبيعة",
+    statusText: "متصلة الآن",
+    postsCount: 52,
+    friendsCount: 180,
+  },
 ];
 
 const INITIAL_POSTS: PostItem[] = [
@@ -101,8 +152,7 @@ const INITIAL_POSTS: PostItem[] = [
 const INITIAL_THREADS: ChatThread[] = [
   {
     id: "c1",
-    name: "fowadtaha2",
-    handle: "@fowadtaha2",
+    name: "فؤاد طه",
     lastMessage: "هلا",
     time: "12:41",
     unread: 5,
@@ -110,7 +160,6 @@ const INITIAL_THREADS: ChatThread[] = [
   {
     id: "c2",
     name: "سارة العتيبي",
-    handle: "@sara_dev",
     lastMessage: "جاهزين للمكالمة الصوتية والفيديو",
     time: "12:20",
     unread: 0,
@@ -158,7 +207,8 @@ function CallPortal({ children }: { children: React.ReactNode }) {
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [query, setQuery] = useState("");
+  const [friendQuery, setFriendQuery] = useState("");
+  const [selectedFriend, setSelectedFriend] = useState<FriendProfile | null>(null);
   const [draftPost, setDraftPost] = useState("");
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
   const [ringEnabled, setRingEnabled] = useState(true);
@@ -306,17 +356,40 @@ export default function App() {
     } catch {}
   };
 
-  const visiblePosts = useMemo(() => {
-    return posts.filter((item) => {
-      const matchFilter = filter === "all" ? true : item.kind === filter;
-      const q = query.trim().toLowerCase();
-      const matchQuery =
-        !q ||
-        item.author.toLowerCase().includes(q) ||
-        item.body.toLowerCase().includes(q);
-      return matchFilter && matchQuery;
+  const sanitizeNameOnly = (raw: string): string => {
+    const withoutEmail = raw.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "").trim();
+    return withoutEmail || "صديق";
+  };
+
+  const openFriendByName = (rawName: string) => {
+    const cleanName = sanitizeNameOnly(rawName);
+    const found = FRIENDS_LIST.find((f) => f.name === cleanName);
+    if (found) {
+      setSelectedFriend(found);
+      return;
+    }
+    setSelectedFriend({
+      id: `custom-${cleanName}`,
+      name: cleanName,
+      bio: "عضو في التطبيق",
+      statusText: "متصل الآن",
+      postsCount: 12,
+      friendsCount: 85,
     });
-  }, [posts, filter, query]);
+  };
+
+  const filteredFriends = useMemo(() => {
+    const q = friendQuery.trim().toLowerCase();
+    const list = FRIENDS_LIST.map((f) => ({ ...f, name: sanitizeNameOnly(f.name) }));
+    if (!q) return list;
+    return list.filter((f) => f.name.toLowerCase().includes(q));
+  }, [friendQuery]);
+
+  const visiblePosts = useMemo(() => {
+    return posts.filter((item) =>
+      filter === "all" ? true : item.kind === filter
+    );
+  }, [posts, filter]);
 
   const addQuickPost = () => {
     const clean = draftPost.trim();
@@ -340,7 +413,8 @@ export default function App() {
 
   const startCall = async (name: string, mode: CallMode) => {
     cleanupMediaAndCall();
-    setCallPeer(name);
+    const safeName = sanitizeNameOnly(name);
+    setCallPeer(safeName);
     setCallMode(mode);
     setMuted(false);
     setCameraOff(mode === "audio");
@@ -445,8 +519,10 @@ export default function App() {
   };
 
   const openChatThread = (thread: ChatThread) => {
+    setSelectedFriend(null);
     setOpenThread(thread);
     setSelectedMsgForDelete(null);
+    setActiveTab("chats");
     setThreads((prev) =>
       prev.map((t) => (t.id === thread.id ? { ...t, unread: 0 } : t))
     );
@@ -456,6 +532,28 @@ export default function App() {
         m.mine ? { ...m, status: "read" } : m
       ),
     }));
+  };
+
+  const openChatWithFriend = (friendName: string) => {
+    const clean = sanitizeNameOnly(friendName);
+    const existing = threads.find((t) => t.name === clean);
+    if (existing) {
+      openChatThread(existing);
+      return;
+    }
+    const created: ChatThread = {
+      id: `c-${Date.now()}`,
+      name: clean,
+      lastMessage: "بدء محادثة جديدة",
+      time: "الآن",
+      unread: 0,
+    };
+    setThreads((prev) => [created, ...prev]);
+    setMessagesByThread((prev) => ({
+      ...prev,
+      [created.id]: [],
+    }));
+    openChatThread(created);
   };
 
   const toggleMessageReceipt = (threadId: string, msgId: string) => {
@@ -687,6 +785,7 @@ export default function App() {
             style={styles.bellBtn}
             onPress={() => {
               playMessageChime();
+              setSelectedFriend(null);
               setActiveTab("chats");
             }}
           >
@@ -701,13 +800,22 @@ export default function App() {
               <Text style={styles.brandLogoLetter}>A</Text>
             </View>
             <Text style={styles.brandTitle}>
-              {activeTab === "chats" ? "المحادثات" : "الرئيسية"}
+              {selectedFriend
+                ? selectedFriend.name
+                : activeTab === "chats"
+                ? "المحادثات"
+                : activeTab === "search"
+                ? "البحث عن الأصدقاء"
+                : "الرئيسية"}
             </Text>
           </View>
 
           <TouchableOpacity
             style={styles.profileChip}
-            onPress={() => setActiveTab("profile")}
+            onPress={() => {
+              setSelectedFriend(null);
+              setActiveTab("profile");
+            }}
           >
             <View style={styles.miniAvatar}>
               <Text style={styles.miniAvatarText}>G</Text>
@@ -717,7 +825,62 @@ export default function App() {
         </View>
       )}
 
-      {activeTab === "home" && (
+      {/* صفحة الصديق الشخصية عند الضغط على الاسم أو الصورة */}
+      {!openThread && selectedFriend && (
+        <View style={styles.friendPage}>
+          <TouchableOpacity
+            style={styles.friendBackBtn}
+            onPress={() => setSelectedFriend(null)}
+          >
+            <Text style={styles.friendBackText}>← رجوع</Text>
+          </TouchableOpacity>
+
+          <View style={styles.friendHeroCard}>
+            <View style={styles.friendBigAvatar}>
+              <Text style={styles.friendBigAvatarText}>
+                {(selectedFriend.name.trim()[0] || "U").toUpperCase()}
+              </Text>
+            </View>
+            <Text style={styles.friendPageName}>{selectedFriend.name}</Text>
+            <Text style={styles.friendPageStatus}>{selectedFriend.statusText}</Text>
+            <Text style={styles.friendPageBio}>{selectedFriend.bio}</Text>
+
+            <View style={styles.friendStatsRow}>
+              <View style={styles.friendStatBox}>
+                <Text style={styles.friendStatNum}>{selectedFriend.friendsCount}</Text>
+                <Text style={styles.friendStatLabel}>صديق</Text>
+              </View>
+              <View style={styles.friendStatBox}>
+                <Text style={styles.friendStatNum}>{selectedFriend.postsCount}</Text>
+                <Text style={styles.friendStatLabel}>منشور</Text>
+              </View>
+            </View>
+
+            <View style={styles.friendActionButtons}>
+              <TouchableOpacity
+                style={styles.friendMsgBtn}
+                onPress={() => openChatWithFriend(selectedFriend.name)}
+              >
+                <Text style={styles.friendActionBtnText}>💬 مراسلة</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.friendCallBtn}
+                onPress={() => startCall(selectedFriend.name, "audio")}
+              >
+                <Text style={styles.friendActionBtnText}>📞 صوت</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.friendVideoBtn}
+                onPress={() => startCall(selectedFriend.name, "video")}
+              >
+                <Text style={styles.friendActionBtnText}>📹 فيديو</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {!selectedFriend && activeTab === "home" && (
         <ScrollView
           style={styles.scrollArea}
           contentContainerStyle={styles.scrollContent}
@@ -742,7 +905,7 @@ export default function App() {
               <TouchableOpacity
                 key={st.id}
                 style={styles.storyItem}
-                onPress={() => startCall(st.name, "audio")}
+                onPress={() => openFriendByName(st.name)}
               >
                 <View
                   style={[styles.storyRing, { borderColor: st.ringColor }]}
@@ -821,70 +984,101 @@ export default function App() {
             })}
           </View>
 
-          {visiblePosts.map((post) => (
-            <View key={post.id} style={styles.postCard}>
-              <View style={styles.postHeader}>
-                <TouchableOpacity onPress={() => startCall(post.author, "audio")}>
-                  <Text style={styles.moreDots}>•••</Text>
-                </TouchableOpacity>
+          {visiblePosts.map((post) => {
+            const cleanAuthor = sanitizeNameOnly(post.author);
+            return (
+              <View key={post.id} style={styles.postCard}>
+                <View style={styles.postHeader}>
+                  <TouchableOpacity onPress={() => startCall(cleanAuthor, "audio")}>
+                    <Text style={styles.moreDots}>•••</Text>
+                  </TouchableOpacity>
 
-                <View style={styles.postAuthorCol}>
-                  <View style={styles.authorNameRow}>
-                    <Text style={styles.verifiedBadge}>✓</Text>
-                    <Text style={styles.postAuthor}>{post.author}</Text>
+                  <TouchableOpacity
+                    style={styles.postAuthorCol}
+                    onPress={() => openFriendByName(cleanAuthor)}
+                  >
+                    <View style={styles.authorNameRow}>
+                      <Text style={styles.verifiedBadge}>✓</Text>
+                      <Text style={styles.postAuthor}>{cleanAuthor}</Text>
+                    </View>
+                    <Text style={styles.postMeta}>{post.timeAgo} · 🌐</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.postAvatar}
+                    onPress={() => openFriendByName(cleanAuthor)}
+                  >
+                    <Text style={styles.postAvatarText}>
+                      {(cleanAuthor.trim()[0] || "U").toUpperCase()}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.postBody}>{post.body}</Text>
+
+                {post.kind !== "posts" && (
+                  <View style={styles.mediaBox}>
+                    <Text style={styles.mediaBoxText}>{post.mediaLabel}</Text>
                   </View>
-                  <Text style={styles.postMeta}>{post.timeAgo} · 🌐</Text>
-                </View>
+                )}
 
-                <View style={styles.postAvatar}>
-                  <Text style={styles.postAvatarText}>
-                    {(post.author.trim()[0] || "U").toUpperCase()}
-                  </Text>
-                </View>
-              </View>
+                <View style={styles.postFooter}>
+                  <View style={styles.statGroup}>
+                    <Text style={styles.statText}>🔖</Text>
+                    <Text style={styles.statText}>➤</Text>
+                  </View>
 
-              <Text style={styles.postBody}>{post.body}</Text>
-
-              {post.kind !== "posts" && (
-                <View style={styles.mediaBox}>
-                  <Text style={styles.mediaBoxText}>{post.mediaLabel}</Text>
-                </View>
-              )}
-
-              <View style={styles.postFooter}>
-                <View style={styles.statGroup}>
-                  <Text style={styles.statText}>🔖</Text>
-                  <Text style={styles.statText}>➤</Text>
-                </View>
-
-                <View style={styles.statGroup}>
-                  <Text style={styles.statText}>🔁 {post.reposts}</Text>
-                  <Text style={styles.statText}>💬 {post.comments}</Text>
-                  <Text style={styles.likeStat}>♥ {post.likes}</Text>
+                  <View style={styles.statGroup}>
+                    <Text style={styles.statText}>🔁 {post.reposts}</Text>
+                    <Text style={styles.statText}>💬 {post.comments}</Text>
+                    <Text style={styles.likeStat}>♥ {post.likes}</Text>
+                  </View>
                 </View>
               </View>
-            </View>
-          ))}
+            );
+          })}
         </ScrollView>
       )}
 
-      {activeTab === "search" && (
+      {/* تبويب البحث عن الأصدقاء بالاسم فقط دون إيميلات */}
+      {!selectedFriend && activeTab === "search" && (
         <View style={styles.panelBox}>
           <TextInput
             style={styles.searchBoxInput}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="ابحث في المنشورات أو الأشخاص..."
+            value={friendQuery}
+            onChangeText={setFriendQuery}
+            placeholder="ابحث عن صديق بالاسم..."
             placeholderTextColor="#9ca3af"
             textAlign="right"
           />
-          <Text style={styles.panelHint}>
-            النتائج المطابقة: {visiblePosts.length}
-          </Text>
+          <FlatList
+            data={filteredFriends}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={{ gap: 10, paddingBottom: 92 }}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.friendRowCard}
+                onPress={() => setSelectedFriend(item)}
+              >
+                <Text style={styles.friendStatusBadge}>{item.statusText}</Text>
+                <View style={styles.friendRowNameCol}>
+                  <Text style={styles.friendRowName}>{item.name}</Text>
+                  <Text style={styles.friendRowBio} numberOfLines={1}>
+                    {item.bio}
+                  </Text>
+                </View>
+                <View style={styles.friendRowAvatar}>
+                  <Text style={styles.friendRowAvatarText}>
+                    {(item.name.trim()[0] || "U").toUpperCase()}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          />
         </View>
       )}
 
-      {activeTab === "create" && (
+      {!selectedFriend && activeTab === "create" && (
         <View style={styles.panelBox}>
           <Text style={styles.panelHeading}>إنشاء منشور جديد</Text>
           <TextInput
@@ -907,49 +1101,55 @@ export default function App() {
         </View>
       )}
 
-      {activeTab === "chats" && !openThread && (
+      {!selectedFriend && activeTab === "chats" && !openThread && (
         <View style={styles.panelBox}>
           <FlatList
             data={threads}
             keyExtractor={(item) => item.id}
             contentContainerStyle={{ gap: 10, paddingBottom: 88 }}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={styles.threadCard}
-                onPress={() => openChatThread(item)}
-              >
-                <View style={styles.threadActions}>
-                  <TouchableOpacity
-                    style={styles.miniCallBtn}
-                    onPress={() => startCall(item.name, "audio")}
-                  >
-                    <Text style={styles.miniCallText}>📞</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.miniVideoBtn}
-                    onPress={() => startCall(item.name, "video")}
-                  >
-                    <Text style={styles.miniCallText}>📹</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.threadInfo}>
-                  <View style={styles.threadTopRow}>
-                    <Text style={styles.threadTime}>{item.time}</Text>
-                    <Text style={styles.threadName}>{item.name}</Text>
+            renderItem={({ item }) => {
+              const cleanName = sanitizeNameOnly(item.name);
+              return (
+                <TouchableOpacity
+                  style={styles.threadCard}
+                  onPress={() => openChatThread({ ...item, name: cleanName })}
+                >
+                  <View style={styles.threadActions}>
+                    <TouchableOpacity
+                      style={styles.miniCallBtn}
+                      onPress={() => startCall(cleanName, "audio")}
+                    >
+                      <Text style={styles.miniCallText}>📞</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.miniVideoBtn}
+                      onPress={() => startCall(cleanName, "video")}
+                    >
+                      <Text style={styles.miniCallText}>📹</Text>
+                    </TouchableOpacity>
                   </View>
-                  <Text style={styles.threadLast} numberOfLines={1}>
-                    {item.lastMessage}
-                  </Text>
-                </View>
 
-                <View style={styles.threadAvatar}>
-                  <Text style={styles.threadAvatarText}>
-                    {(item.name.trim()[0] || "U").toUpperCase()}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            )}
+                  <View style={styles.threadInfo}>
+                    <View style={styles.threadTopRow}>
+                      <Text style={styles.threadTime}>{item.time}</Text>
+                      <Text style={styles.threadName}>{cleanName}</Text>
+                    </View>
+                    <Text style={styles.threadLast} numberOfLines={1}>
+                      {item.lastMessage}
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.threadAvatar}
+                    onPress={() => openFriendByName(cleanName)}
+                  >
+                    <Text style={styles.threadAvatarText}>
+                      {(cleanName.trim()[0] || "U").toUpperCase()}
+                    </Text>
+                  </TouchableOpacity>
+                </TouchableOpacity>
+              );
+            }}
           />
         </View>
       )}
@@ -973,12 +1173,15 @@ export default function App() {
               <Text style={styles.backChipText}>رجوع</Text>
             </TouchableOpacity>
 
-            <View style={styles.chatRoomPeer}>
-              <Text style={styles.chatRoomName}>{openThread.name}</Text>
+            <TouchableOpacity
+              style={styles.chatRoomPeer}
+              onPress={() => openFriendByName(openThread.name)}
+            >
+              <Text style={styles.chatRoomName}>{sanitizeNameOnly(openThread.name)}</Text>
               <Text style={styles.chatRoomSub}>
-                {openThread.handle} · اضغط مطولاً على الرسالة للحذف
+                اضغط على الاسم لفتح الصفحة · مطولاً للحذف
               </Text>
-            </View>
+            </TouchableOpacity>
 
             <View style={styles.roomCallBtns}>
               <TouchableOpacity
@@ -1122,7 +1325,7 @@ export default function App() {
         </View>
       )}
 
-      {activeTab === "profile" && (
+      {!selectedFriend && activeTab === "profile" && (
         <View style={styles.panelBox}>
           <Text style={styles.panelHeading}>ملفي الشخصي</Text>
           <TouchableOpacity
@@ -1147,12 +1350,15 @@ export default function App() {
         <View style={styles.bottomNav}>
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setActiveTab("home")}
+            onPress={() => {
+              setSelectedFriend(null);
+              setActiveTab("home");
+            }}
           >
             <Text
               style={[
                 styles.navIcon,
-                activeTab === "home" && styles.navIconActive,
+                activeTab === "home" && !selectedFriend && styles.navIconActive,
               ]}
             >
               🏠
@@ -1160,7 +1366,7 @@ export default function App() {
             <Text
               style={[
                 styles.navLabel,
-                activeTab === "home" && styles.navLabelActive,
+                activeTab === "home" && !selectedFriend && styles.navLabelActive,
               ]}
             >
               الرئيسية
@@ -1169,12 +1375,15 @@ export default function App() {
 
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setActiveTab("search")}
+            onPress={() => {
+              setSelectedFriend(null);
+              setActiveTab("search");
+            }}
           >
             <Text
               style={[
                 styles.navIcon,
-                activeTab === "search" && styles.navIconActive,
+                activeTab === "search" && !selectedFriend && styles.navIconActive,
               ]}
             >
               🔍
@@ -1182,7 +1391,7 @@ export default function App() {
             <Text
               style={[
                 styles.navLabel,
-                activeTab === "search" && styles.navLabelActive,
+                activeTab === "search" && !selectedFriend && styles.navLabelActive,
               ]}
             >
               بحث
@@ -1191,20 +1400,26 @@ export default function App() {
 
           <TouchableOpacity
             style={styles.centerPlusBtn}
-            onPress={() => setActiveTab("create")}
+            onPress={() => {
+              setSelectedFriend(null);
+              setActiveTab("create");
+            }}
           >
             <Text style={styles.centerPlusText}>+</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setActiveTab("chats")}
+            onPress={() => {
+              setSelectedFriend(null);
+              setActiveTab("chats");
+            }}
           >
             <View>
               <Text
                 style={[
                   styles.navIcon,
-                  activeTab === "chats" && styles.navIconActive,
+                  activeTab === "chats" && !selectedFriend && styles.navIconActive,
                 ]}
               >
                 💬
@@ -1216,7 +1431,7 @@ export default function App() {
             <Text
               style={[
                 styles.navLabel,
-                activeTab === "chats" && styles.navLabelActive,
+                activeTab === "chats" && !selectedFriend && styles.navLabelActive,
               ]}
             >
               المحادثات
@@ -1225,12 +1440,15 @@ export default function App() {
 
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setActiveTab("profile")}
+            onPress={() => {
+              setSelectedFriend(null);
+              setActiveTab("profile");
+            }}
           >
             <Text
               style={[
                 styles.navIcon,
-                activeTab === "profile" && styles.navIconActive,
+                activeTab === "profile" && !selectedFriend && styles.navIconActive,
               ]}
             >
               👤
@@ -1238,7 +1456,7 @@ export default function App() {
             <Text
               style={[
                 styles.navLabel,
-                activeTab === "profile" && styles.navLabelActive,
+                activeTab === "profile" && !selectedFriend && styles.navLabelActive,
               ]}
             >
               ملفي
@@ -1397,7 +1615,7 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     color: "#ffffff",
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "800",
   },
   profileChip: {
@@ -1423,6 +1641,111 @@ const styles = StyleSheet.create({
   chevronText: {
     color: "#cbd5e1",
     fontSize: 14,
+  },
+  friendPage: {
+    flex: 1,
+    padding: 16,
+    gap: 14,
+  },
+  friendBackBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: "#191333",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#2d2357",
+  },
+  friendBackText: {
+    color: "#f8fafc",
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  friendHeroCard: {
+    backgroundColor: "#120e24",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#261e47",
+    padding: 20,
+    alignItems: "center",
+    gap: 10,
+  },
+  friendBigAvatar: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: "#4c1d95",
+    borderWidth: 2,
+    borderColor: "#a78bfa",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  friendBigAvatarText: {
+    color: "#ffffff",
+    fontSize: 32,
+    fontWeight: "800",
+  },
+  friendPageName: {
+    color: "#ffffff",
+    fontSize: 22,
+    fontWeight: "800",
+  },
+  friendPageStatus: {
+    color: "#a78bfa",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  friendPageBio: {
+    color: "#cbd5e1",
+    fontSize: 14,
+    textAlign: "center",
+  },
+  friendStatsRow: {
+    flexDirection: "row",
+    gap: 24,
+    marginTop: 6,
+  },
+  friendStatBox: {
+    alignItems: "center",
+  },
+  friendStatNum: {
+    color: "#ffffff",
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  friendStatLabel: {
+    color: "#94a3b8",
+    fontSize: 12,
+  },
+  friendActionButtons: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 10,
+    flexWrap: "wrap",
+    justifyContent: "center",
+  },
+  friendMsgBtn: {
+    backgroundColor: "#7c3aed",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 16,
+  },
+  friendCallBtn: {
+    backgroundColor: "#1e1640",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+  },
+  friendVideoBtn: {
+    backgroundColor: "#4c1d95",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+  },
+  friendActionBtnText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "800",
   },
   scrollArea: {
     flex: 1,
@@ -1675,11 +1998,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     textAlign: "right",
   },
-  panelHint: {
-    color: "#94a3b8",
-    fontSize: 14,
-    textAlign: "right",
-  },
   searchBoxInput: {
     backgroundColor: "#141026",
     color: "#ffffff",
@@ -1689,6 +2007,49 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
+  },
+  friendRowCard: {
+    backgroundColor: "#120e24",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#221a42",
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  friendStatusBadge: {
+    color: "#a78bfa",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  friendRowNameCol: {
+    flex: 1,
+    alignItems: "flex-end",
+    gap: 2,
+  },
+  friendRowName: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  friendRowBio: {
+    color: "#94a3b8",
+    fontSize: 12,
+    textAlign: "right",
+  },
+  friendRowAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#2e2559",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  friendRowAvatarText: {
+    color: "#ffffff",
+    fontWeight: "800",
+    fontSize: 16,
   },
   primaryActionBtn: {
     backgroundColor: "#7c3aed",
@@ -2156,3 +2517,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 });
+
