@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
+import { supabase } from "./supabase";
 import { SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView, Animated, ActivityIndicator, Modal, Switch } from "react-native";
 
-declare const supabaseClient: any;
 
 export default function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -86,11 +86,11 @@ export default function App() {
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
 
   const loadSupabaseData = async (activeEmail: string) => {
-    if (!supabaseClient?.from) return;
-    try { const { data: prof } = await supabaseClient.from("profiles").select("username, full_name").eq("email", activeEmail).maybeSingle(); if (prof?.username) setUsername(prof.username); if (prof?.full_name) setDisplayName(prof.full_name); } catch {}
-    try { const { data: dbPosts } = await supabaseClient.from("posts").select("*").order("created_at", { ascending: false }).limit(30); if (Array.isArray(dbPosts) && dbPosts.length > 0) setPosts(dbPosts.map((r: any) => ({ id: String(r.id), author_name: r.author_name || "مستخدم KUSHA56", author_email: r.author_email, tag: r.tag || "#KUSHA56", body: r.body || "", likes_count: Number(r.likes_count || 0), comments_count: Number(r.comments_count || 0), liked: false, saved: false }))); } catch {}
-    try { const { data: dbStories } = await supabaseClient.from("stories").select("*").order("created_at", { ascending: false }).limit(15); if (Array.isArray(dbStories) && dbStories.length > 0) setStories(dbStories.map((s: any) => ({ id: String(s.id), author_name: s.author_name || "مستخدم", preview: s.preview || "" }))); } catch {}
-    try { const { data: dbMessages } = await supabaseClient.from("messages").select("*").order("created_at", { ascending: false }).limit(30); if (Array.isArray(dbMessages) && dbMessages.length > 0) setMessages(dbMessages.map((m: any) => ({ id: String(m.id), sender_name: m.sender_name || "KUSHA56", peer_name: m.recipient_email || m.sender_name || "سالم العتيبي", content: m.content || "" }))); } catch {}
+    if (!supabase?.from) return;
+    try { const { data: prof } = await supabase.from("profiles").select("username, full_name").eq("email", activeEmail).maybeSingle(); if (prof?.username) setUsername(prof.username); if (prof?.full_name) setDisplayName(prof.full_name); } catch {}
+    try { const { data: dbPosts } = await supabase.from("posts").select("*").order("created_at", { ascending: false }).limit(30); if (Array.isArray(dbPosts) && dbPosts.length > 0) setPosts(dbPosts.map((r: any) => ({ id: String(r.id), author_name: r.author_name || "مستخدم KUSHA56", author_email: r.author_email, tag: r.tag || "#KUSHA56", body: r.body || "", likes_count: Number(r.likes_count || 0), comments_count: Number(r.comments_count || 0), liked: false, saved: false }))); } catch {}
+    try { const { data: dbStories } = await supabase.from("stories").select("*").order("created_at", { ascending: false }).limit(15); if (Array.isArray(dbStories) && dbStories.length > 0) setStories(dbStories.map((s: any) => ({ id: String(s.id), author_name: s.author_name || "مستخدم", preview: s.preview || "" }))); } catch {}
+    try { const { data: dbMessages } = await supabase.from("messages").select("*").order("created_at", { ascending: false }).limit(30); if (Array.isArray(dbMessages) && dbMessages.length > 0) setMessages(dbMessages.map((m: any) => ({ id: String(m.id), sender_name: m.sender_name || "KUSHA56", peer_name: m.recipient_email || m.sender_name || "سالم العتيبي", content: m.content || "" }))); } catch {}
   };
 
   const handleLogin = async () => {
@@ -98,8 +98,8 @@ export default function App() {
     if (!cleanEmail || !password) { showMessage("يرجى إدخال البريد الإلكتروني وكلمة المرور"); return; }
     setLoading(true);
     try {
-      if (supabaseClient?.auth?.signInWithPassword) {
-        const { data, error } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password });
+      if (supabase?.auth?.signInWithPassword) {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
         if (error) { showMessage(error.message || "بيانات الدخول غير صحيحة"); return; }
         const activeEmail = data?.user?.email || cleanEmail;
         setUserEmail(activeEmail); setDisplayName(activeEmail.split("@")[0]); setUsername(activeEmail.split("@")[0]); setBottomTab("home");
@@ -118,10 +118,10 @@ export default function App() {
     if (!cleanEmail || !password || password.length < 6) { showMessage("أدخل بريداً صحيحاً وكلمة مرور (6 أحرف فأكثر)"); return; }
     setLoading(true);
     try {
-      if (supabaseClient?.auth?.signUp) {
-        const { data, error } = await supabaseClient.auth.signUp({ email: cleanEmail, password, options: { data: { username: cleanUser } } });
+      if (supabase?.auth?.signUp) {
+        const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password, options: { data: { username: cleanUser } } });
         if (error) { showMessage(error.message || "تعذر إنشاء الحساب"); return; }
-        try { if (supabaseClient?.from && data?.user?.id) await supabaseClient.from("profiles").upsert({ id: data.user.id, email: cleanEmail, username: cleanUser, full_name: cleanUser }); } catch {}
+        try { if (supabase?.from && data?.user?.id) await supabase.from("profiles").upsert({ id: data.user.id, email: cleanEmail, username: cleanUser, full_name: cleanUser }); } catch {}
       }
       setUsername(cleanUser); setDisplayName(cleanUser); setUserEmail(cleanEmail); setBottomTab("home");
       showMessage("تم إنشاء الحساب بنجاح");
@@ -129,7 +129,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    try { if (supabaseClient?.auth?.signOut) await supabaseClient.auth.signOut(); } catch {}
+    try { if (supabase?.auth?.signOut) await supabase.auth.signOut(); } catch {}
     setUserEmail(null); setPassword(""); setProfileModal(null); showMessage("تم تسجيل الخروج");
   };
 
@@ -138,8 +138,8 @@ export default function App() {
     if (!targetEmail || !targetEmail.includes("@")) { showMessage("يرجى إدخال بريد إلكتروني صحيح"); return; }
     setLoading(true);
     try {
-      if (mode === "forgot_password" && supabaseClient?.auth?.resetPasswordForEmail) {
-        const { error } = await supabaseClient.auth.resetPasswordForEmail(targetEmail);
+      if (mode === "forgot_password" && supabase?.auth?.resetPasswordForEmail) {
+        const { error } = await supabase.auth.resetPasswordForEmail(targetEmail);
         if (error) { showMessage(error.message || "تعذر إرسال الرابط"); return; }
       }
       showMessage(mode === "forgot_password" ? `تم إرسال تأكيد استعادة كلمة السر إلى ${targetEmail}` : `تم إرسال تأكيد اسم المستخدم إلى ${targetEmail}`);
