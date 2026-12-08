@@ -16,6 +16,7 @@ export default function App() {
   const [displayName, setDisplayName] = useState("مستخدم KUSHA56");
   const [username, setUsername] = useState("kusha_user");
   const [bio, setBio] = useState("عضو في مجتمع KUSHA56");
+  const [profileStyle, setProfileStyle] = useState<"violet" | "midnight" | "pro">("violet");
   const [starsBalance, setStarsBalance] = useState(120);
   const [shippingAddress, setShippingAddress] = useState("الرياض، السعودية");
 
@@ -130,6 +131,13 @@ export default function App() {
       setUsername(cleanUser); setDisplayName(cleanUser); setUserEmail(cleanEmail); setBottomTab("home");
       showMessage("تم إنشاء الحساب بنجاح");
     } catch (e: any) { showMessage(e?.message || "حدث خطأ أثناء إنشاء الحساب"); } finally { setLoading(false); }
+  };
+
+  const handleSaveProfile = () => {
+    setDisplayName((v) => v.trim() || "مستخدم KUSHA56");
+    setUsername((v) => v.trim() || "kusha_user");
+    setProfileModal(null);
+    showMessage("تم حفظ الملف الشخصي وشكل البطاقة");
   };
 
   const handleLogout = async () => {
@@ -381,8 +389,30 @@ export default function App() {
       <Modal visible={!!profileModal} transparent animationType="slide">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <View style={styles.toggleRow}><Text style={styles.toggleLabel}>الإشعارات</Text><Switch value={notificationsEnabled} onValueChange={setNotificationsEnabled} /></View>
-            <View style={styles.toggleRow}><Text style={styles.toggleLabel}>حساب خاص</Text><Switch value={privateAccount} onValueChange={setPrivateAccount} /></View>
+            {profileModal === "edit" && (
+              <>
+                <Text style={styles.panelTitle}>تعديل الملف وتغيير شكله</Text>
+                <TextInput style={styles.input} placeholder="الاسم" placeholderTextColor="#71717a" value={displayName} onChangeText={setDisplayName} />
+                <TextInput style={styles.input} placeholder="اسم المستخدم" placeholderTextColor="#71717a" value={username} onChangeText={setUsername} autoCapitalize="none" />
+                <TextInput style={styles.input} placeholder="النبذة" placeholderTextColor="#71717a" value={bio} onChangeText={setBio} />
+                <View style={styles.feedTabsRow}>
+                  <TouchableOpacity style={[styles.feedTabBtn, profileStyle === "violet" && styles.feedTabActive]} onPress={() => setProfileStyle("violet")}><Text style={styles.feedTabTextActive}>بنفسجي</Text></TouchableOpacity>
+                  <TouchableOpacity style={[styles.feedTabBtn, profileStyle === "midnight" && styles.feedTabActive]} onPress={() => setProfileStyle("midnight")}><Text style={styles.feedTabTextActive}>ليلي أزرق</Text></TouchableOpacity>
+                  <TouchableOpacity style={[styles.feedTabBtn, profileStyle === "pro" && styles.feedTabActive]} onPress={() => setProfileStyle("pro")}><Text style={styles.feedTabTextActive}>احترافي</Text></TouchableOpacity>
+                </View>
+                <TouchableOpacity style={styles.button} onPress={handleSaveProfile}><Text style={styles.buttonText}>حفظ</Text></TouchableOpacity>
+              </>
+            )}
+            {profileModal !== "edit" && (
+              <>
+                <Text style={styles.panelTitle}>الإعدادات والخصوصية</Text>
+                <View style={styles.toggleRow}><Text style={styles.toggleLabel}>الإشعارات</Text><Switch value={notificationsEnabled} onValueChange={setNotificationsEnabled} /></View>
+                <View style={styles.toggleRow}><Text style={styles.toggleLabel}>البث المباشر (LIVE)</Text><Switch value={liveEnabled} onValueChange={setLiveEnabled} /></View>
+                <View style={styles.toggleRow}><Text style={styles.toggleLabel}>توفير بيانات الوسائط</Text><Switch value={dataSaverMedia} onValueChange={setDataSaverMedia} /></View>
+                <View style={styles.toggleRow}><Text style={styles.toggleLabel}>حساب خاص</Text><Switch value={privateAccount} onValueChange={setPrivateAccount} /></View>
+                <View style={styles.toggleRow}><Text style={styles.toggleLabel}>تقييد التفاعلات</Text><Switch value={restrictInteractions} onValueChange={setRestrictInteractions} /></View>
+              </>
+            )}
             <TouchableOpacity onPress={() => setProfileModal(null)}><Text style={styles.link}>إغلاق</Text></TouchableOpacity>
           </View>
         </View>
@@ -391,8 +421,12 @@ export default function App() {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={styles.panelTitle}>{selectedFriend?.name}</Text>
+            <Text style={styles.postTag}>{selectedFriend?.handle} • {selectedFriend?.mutual}</Text>
             <Text style={styles.panelSub}>{selectedFriend?.bio}</Text>
+            <Text style={styles.postTag}>منشورات: {selectedFriend?.postsCount || 0} • متابعون: {selectedFriend?.followersCount || "0"} • متابَعة: {selectedFriend?.followingCount || 0}</Text>
             <TouchableOpacity style={styles.button} onPress={() => selectedFriend && toggleFollow(selectedFriend.name)}><Text style={styles.buttonText}>{selectedFriend?.followed ? "متابَع" : "متابعة"}</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.button} onPress={() => selectedFriend && openChatWithPeer(selectedFriend.name)}><Text style={styles.buttonText}>💬 مراسلة</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.button} onPress={() => { if (!selectedFriend) return; const peer = selectedFriend.name; setSelectedFriend(null); setChatPeerName(peer); startRealCall("audio", peer); }}><Text style={styles.buttonText}>📞 اتصال صوتي</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => setSelectedFriend(null)}><Text style={styles.link}>إغلاق</Text></TouchableOpacity>
           </View>
         </View>
