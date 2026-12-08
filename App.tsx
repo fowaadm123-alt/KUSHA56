@@ -87,6 +87,24 @@ export default function App() {
     }, 4500);
     return () => clearTimeout(timer);
   }, [visible, slideAnim]);
+  useEffect(() => {
+    if (!userEmail || !supabaseClient?.channel) return;
+    const ch = supabaseClient
+      .channel("kusha56-live-messages")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload: any) => {
+        const r = payload?.new;
+        if (!r) return;
+        const incoming = {
+          id: String(r.id || Date.now()),
+          sender_name: r.sender_name || "KUSHA56",
+          peer_name: r.recipient_email || r.sender_name || "سالم العتيبي",
+          content: r.content || "",
+        };
+        setMessages((prev) => (prev.some((m) => m.id === incoming.id || (m.content === incoming.content && m.sender_name === incoming.sender_name && String(m.id).startsWith("m_"))) ? prev : [incoming, ...prev]));
+      })
+      .subscribe();
+    return () => { try { supabaseClient.removeChannel(ch); } catch {} };
+  }, [userEmail]);
 
   const showMessage = (msg: string) => { setNotice(msg); setVisible(true); slideAnim.setValue(-80); };
   const openFriendPageByName = (name: string) => {
@@ -95,6 +113,18 @@ export default function App() {
     setSelectedFriend({ id: `custom_${Date.now()}`, name, handle: `@${name.replace(/\s+/g, "_").toLowerCase()}`, mutual: "صديق مشترك", bio: `صفحة ${name} الشخصية داخل KUSHA56.`, postsCount: 24, followersCount: "1.8 ألف", followingCount: 112, followed: false });
   };
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
+  const startRealCall = (kind: "audio" | "video", peer?: string | null) => {
+    const target = peer || chatPeerName || "KUSHA56_Room";
+    const slug = "KUSHA56_" + encodeURIComponent(target.replace(/[^a-zA-Z0-9؀-ۿ_-]/g, "_").slice(0, 28) || "room") + (kind === "video" ? "_video" : "_audio");
+    const url = "https://meet.jit.si/" + slug;
+    setCallType(kind);
+    showMessage(kind === "video" ? "جاري فتح غرفة مكالمة الفيديو..." : "جاري فتح غرفة الاتصال الصوتي...");
+    try {
+      if (typeof window !== "undefined" && window.open) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    } catch {}
+  };
 
   const loadSupabaseData = async (activeEmail: string) => {
     if (!supabaseClient?.from) return;
@@ -499,7 +529,7 @@ export default function App() {
             <View style={styles.profileActionButtons}>
               <TouchableOpacity style={[styles.profileActionBtn, selectedFriend?.followed && styles.followedBtn]} onPress={() => selectedFriend && toggleFollow(selectedFriend.name)}><Text style={styles.followBtnText}>{selectedFriend?.followed ? "متابَع" : "متابعة"}</Text></TouchableOpacity>
               <TouchableOpacity style={styles.profileSecondaryBtn} onPress={() => selectedFriend && openChatWithPeer(selectedFriend.name)}><Text style={styles.buttonText}>مراسلة</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.profileCallBtn} onPress={() => { if (!selectedFriend) return; const peer = selectedFriend.name; setSelectedFriend(null); setChatPeerName(peer); setCallType("audio"); }}><Text style={styles.buttonText}>📞 اتصال</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.profileCallBtn} onPress={() => { if (!selectedFriend) return; const peer = selectedFriend.name; setSelectedFriend(null); setChatPeerName(peer); startRealCall("audio", chatPeerName); }}><Text style={styles.buttonText}>📞 اتصال</Text></TouchableOpacity>
             </View>
             <Text style={styles.sectionTitle}>منشورات الصديق</Text>
             <View style={styles.gridRow}>
