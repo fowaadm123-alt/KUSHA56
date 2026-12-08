@@ -315,7 +315,7 @@ export default function App() {
       if (supabase?.auth?.signInWithPassword) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
     try {
-      const cleanEmail = String(authEmail || targetEmail || "").trim().toLowerCase();
+      const cleanEmail = String((typeof email !== "undefined" && email) || (typeof data !== "undefined" && data?.user?.email) || (typeof authEmail !== "undefined" && authEmail) || (typeof targetEmail !== "undefined" && targetEmail) || "").trim().toLowerCase();
       if (cleanEmail && typeof loadSupabaseData === "function") await loadSupabaseData(cleanEmail);
     } catch (_) {}
         if (error) { showMessage(error.message || "بيانات الدخول غير صحيحة"); return; }
