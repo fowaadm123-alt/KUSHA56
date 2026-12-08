@@ -343,7 +343,8 @@ export default function App() {
       const cleanUser = String((typeof username !== "undefined" && username) || (cleanEmail.split("@")[0] || "user")).replace(/^@/, "").replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 24) || "user";
       const cleanName = String((typeof displayName !== "undefined" && displayName) || cleanUser).trim();
       if (cleanEmail) {
-        await supabase.from("profiles").upsert([{ email: cleanEmail, username: cleanUser, full_name: cleanName }], { onConflict: "email" });
+        const { error: profErr } = await supabase.from("profiles").upsert([{ email: cleanEmail, username: cleanUser, full_name: cleanName }], { onConflict: "email" });
+      if (profErr && typeof showMessage === "function") showMessage("تنبيه الملف الشخصي: " + profErr.message);
       }
       if (typeof loadSupabaseData === "function") await loadSupabaseData(cleanEmail);
     } catch (_) {}
