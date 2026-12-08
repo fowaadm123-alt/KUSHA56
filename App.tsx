@@ -564,7 +564,7 @@ export default function App() {
                       {callMode === "video" ? "مكالمة فيديو مع " : "مكالمة صوتية مع "}
                       {peerName || peerEmail}
                     </Text>
-                    <Text style={styles.callStatusText}>جاري الاتصال...</Text>
+                    <Text style={styles.callStatusText}>{"\u0645\u062a\u0635\u0644 \u0627\u0644\u0622\u0646"}</Text>
 
                     <View style={styles.callControlsRow}>
                       <TouchableOpacity style={styles.ctrlBtn} onPress={toggleMic}>
