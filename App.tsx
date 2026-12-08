@@ -33,6 +33,32 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<"home" | "friends" | "inbox" | "profile">("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
+  const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const pullProfiles = async () => {
+      try {
+        const { data } = await supabase.from("profiles").select("*").limit(100);
+        if (active && Array.isArray(data)) {
+          setRemoteUsers(data.map((u: any, i: number) => {
+            const rawName = (u.name || u.display_name || u.username || u.email || "مستخدم").toString();
+            const rawHandle = (u.handle || (u.username ? "@" + u.username : "") || ("@user" + (i + 1))).toString();
+            return {
+              id: u.id || ("p-" + i),
+              name: rawName,
+              handle: rawHandle.startsWith("@") ? rawHandle : "@" + rawHandle,
+              followed: false
+            };
+          }));
+        }
+      } catch (_) {}
+    };
+    pullProfiles();
+    const t = setInterval(pullProfiles, 4000);
+    return () => { active = false; clearInterval(t); };
+  }, []);
+
   useEffect(() => {
     let active = true;
     const loadRemoteUsers = async () => {
