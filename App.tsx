@@ -57,6 +57,17 @@ export default function App() {
   const [callId, setCallId] = useState<number | string | null>(null);
   const [micMuted, setMicMuted] = useState<boolean>(false);
   const [camOff, setCamOff] = useState<boolean>(false);
+  const remoteAudioRef = useRef<any>(null);
+  const playRemoteAudio = () => {
+    try {
+      const el = remoteAudioRef.current;
+      if (el) {
+        el.muted = false;
+        el.volume = 1;
+        el.play?.().catch(() => {});
+      }
+    } catch (_) {}
+  };
   const [incomingCall, setIncomingCall] = useState<IncomingCallData | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
 
@@ -951,4 +962,5 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     marginTop: 16,
   },
-  logoutText: { color: "#f15c6d", fontWeight: "700"
+  logoutText: { color: "#f15c6d", fontWeight: "700" },
+});
