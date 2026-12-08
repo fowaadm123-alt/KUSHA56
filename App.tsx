@@ -16,6 +16,17 @@ export default function App() {
   const [displayName, setDisplayName] = useState("مستخدم KUSHA56");
   const [username, setUsername] = useState("kusha_user");
   const [bio, setBio] = useState("عضو في مجتمع KUSHA56");
+      <View style={{ marginTop: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "rgba(255,255,255,0.06)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+        <Text numberOfLines={1} style={{ color: "#C4B5FD", fontSize: 12, flex: 1 }}>
+          {(typeof window !== "undefined" && window.location && window.location.origin ? window.location.origin : "https://kusha56.vercel.app") + "/?profile=" + encodeURIComponent((((typeof username !== "undefined" ? username : "") || "user") + "").replace(/^@/, "").trim() || "user")}
+        </Text>
+        <TouchableOpacity
+          onPress={() => handleShareProfile((typeof username !== "undefined" ? username : ""), (typeof displayName !== "undefined" ? displayName : ""))}
+          style={{ marginStart: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: "#7C3AED" }}
+        >
+          <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>↗ مشاركة</Text>
+        </TouchableOpacity>
+      </View>
   const [profileStyle, setProfileStyle] = useState<"violet" | "midnight" | "pro">("violet");
   const [starsBalance, setStarsBalance] = useState(120);
   const [shippingAddress, setShippingAddress] = useState("الرياض، السعودية");
@@ -34,6 +45,25 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
+
+  const handleShareProfile = async (targetHandle?: string, targetName?: string) => {
+    try {
+      const cleanUser = ((targetHandle || (typeof username !== "undefined" ? username : "") || "user") + "").replace(/^@/, "").trim() || "user";
+      const displayTitle = targetName || ((typeof displayName !== "undefined" ? displayName : "") || cleanUser);
+      const origin = typeof window !== "undefined" && window.location && window.location.origin ? window.location.origin : "https://kusha56.vercel.app";
+      const profileUrl = origin + "/?profile=" + encodeURIComponent(cleanUser);
+      if (typeof navigator !== "undefined" && typeof (navigator as any).share === "function") {
+        await (navigator as any).share({
+          title: displayTitle + " — KUSHA56",
+          text: "الملف الشخصي لـ " + displayTitle + " (@" + cleanUser + ") على KUSHA56",
+          url: profileUrl
+        });
+      } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(profileUrl);
+        if (typeof showToast === "function") showToast("تم نسخ رابط الملف الشخصي: " + profileUrl);
+      }
+    } catch (_) {}
+  };
   useEffect(() => {
     const autoSaveProfileToSupabase = async () => {
       try {
