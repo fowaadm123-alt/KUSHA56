@@ -57,6 +57,30 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<"home" | "friends" | "inbox" | "profile">("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
+  // KUSHA_ONSCREEN_DIAG
+  const [searchDiagText, setSearchDiagText] = useState<string>("جاري فحص قاعدة البيانات...");
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        if (typeof supabase === "undefined" || !supabase || typeof supabase.from !== "function") {
+          if (alive) setSearchDiagText("خطأ: كائن supabase غير متاح");
+          return;
+        }
+        const { data, error } = await supabase.from("profiles").select("email, username, full_name").limit(50);
+        if (!alive) return;
+        if (error) {
+          setSearchDiagText("خطأ Supabase: " + (error.message || JSON.stringify(error)));
+        } else {
+          const rows = Array.isArray(data) ? data : [];
+          setSearchDiagText("متصل | عدد الحسابات في profiles: " + rows.length + (rows[0]?.email ? (" | مثال: " + rows[0].email) : ""));
+        }
+      } catch (e: any) {
+        if (alive) setSearchDiagText("استثناء: " + (e?.message || String(e)));
+      }
+    })();
+    return () => { alive = false; };
+  }, [bottomTab, friendSearchQuery]);
   // KUSHA_DEBUG_PROFILES_SEARCH
   useEffect(() => {
     const q = String(friendSearchQuery || "").trim().replace(/^@/, "");
