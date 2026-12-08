@@ -32,6 +32,7 @@ export default function App() {
   const [feedTab, setFeedTab] = useState<"for_you" | "following" | "explore">("for_you");
   const [bottomTab, setBottomTab] = useState<"home" | "friends" | "inbox" | "profile">("home");
   const [searchQuery, setSearchQuery] = useState("");
+  const [friendSearchQuery, setFriendSearchQuery] = useState("");
   const [quickPost, setQuickPost] = useState("");
 
   const [friends, setFriends] = useState([
@@ -289,7 +290,7 @@ export default function App() {
                 <Text style={styles.sectionTitle}>الخلاصة</Text>
                 {filteredPosts.map((post) => (
                   <View key={post.id} style={styles.postCard}>
-                    <Text style={styles.postAuthor}>{post.author_name}</Text>
+                    <TouchableOpacity onPress={() => openFriendPageByName(post.author_name)}><Text style={styles.postAuthor}>{post.author_name}</Text></TouchableOpacity>
                     <Text style={styles.postTag}>{post.tag}</Text>
                     <Text style={styles.postBody}>{post.body}</Text>
                     <View style={styles.postActionsRow}>
@@ -303,11 +304,18 @@ export default function App() {
             )}
             {bottomTab === "friends" && (
               <View style={styles.panelCard}>
-                <Text style={styles.panelTitle}>الأصدقاء</Text>
-                {friends.map((item) => (
+                <Text style={styles.panelTitle}>الأصدقاء والناشرون</Text>
+                <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={setFriendSearchQuery} />
+                {friends.filter((f) => !friendSearchQuery.trim() || f.name.toLowerCase().includes(friendSearchQuery.trim().toLowerCase()) || f.handle.toLowerCase().includes(friendSearchQuery.trim().toLowerCase())).map((item) => (
                   <View key={item.id} style={styles.friendRow}>
-                    <TouchableOpacity onPress={() => setSelectedFriend(item)}><Text style={styles.suggestionName}>{item.name}</Text></TouchableOpacity>
-                    <TouchableOpacity style={styles.smallChatBtn} onPress={() => openChatWithPeer(item.name)}><Text style={styles.smallChatBtnText}>مراسلة</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => setSelectedFriend(item)}>
+                      <Text style={styles.suggestionName}>{item.name}</Text>
+                      <Text style={styles.postTag}>{item.handle}</Text>
+                    </TouchableOpacity>
+                    <View style={styles.topActions}>
+                      <TouchableOpacity style={styles.smallChatBtn} onPress={() => toggleFollow(item.name)}><Text style={styles.smallChatBtnText}>{item.followed ? "متابَع" : "متابعة"}</Text></TouchableOpacity>
+                      <TouchableOpacity style={styles.smallChatBtn} onPress={() => openChatWithPeer(item.name)}><Text style={styles.smallChatBtnText}>مراسلة</Text></TouchableOpacity>
+                    </View>
                   </View>
                 ))}
               </View>
@@ -376,9 +384,9 @@ export default function App() {
           )}
         </View>
       )}
-      <Modal visible={!!chatPeerName} transparent animationType="slide">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+      <Modal visible={!!chatPeerName} animationType="slide">
+        <View style={styles.fullChatPage}>
+          <View style={styles.fullChatCard}>
             <View style={styles.chatHeader}>
               <Text style={styles.chatTitle}>{chatPeerName}</Text>
               <View style={styles.chatCallGroup}>
@@ -414,7 +422,8 @@ export default function App() {
       <Modal visible={!!commentModalPost} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <ScrollView style={styles.commentsList}>{(postComments[commentModalPost?.id || ""] || []).map((c, i) => (<Text key={i} style={styles.postBody}>{c}</Text>))}</ScrollView>
+            <Text style={styles.panelTitle}>التعليقات ({(postComments[commentModalPost?.id || ""] || []).length})</Text>
+            <ScrollView style={styles.commentsList}>{(postComments[commentModalPost?.id || ""] || []).map((c, i) => (<View key={i} style={styles.msgItem}><Text style={styles.postBody}>{c}</Text></View>))}</ScrollView>
             <TextInput style={styles.input} placeholder="أضف تعليقاً..." placeholderTextColor="#71717a" value={commentText} onChangeText={setCommentText} />
             <TouchableOpacity style={styles.button} onPress={handleAddComment}><Text style={styles.buttonText}>إرسال</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => setCommentModalPost(null)}><Text style={styles.link}>إغلاق</Text></TouchableOpacity>
@@ -455,14 +464,20 @@ export default function App() {
       <Modal visible={!!selectedFriend} transparent animationType="slide">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.panelTitle}>{selectedFriend?.name}</Text>
-            <Text style={styles.postTag}>{selectedFriend?.handle} • {selectedFriend?.mutual}</Text>
-            <Text style={styles.panelSub}>{selectedFriend?.bio}</Text>
-            <Text style={styles.postTag}>منشورات: {selectedFriend?.postsCount || 0} • متابعون: {selectedFriend?.followersCount || "0"} • متابَعة: {selectedFriend?.followingCount || 0}</Text>
-            <TouchableOpacity style={styles.button} onPress={() => selectedFriend && toggleFollow(selectedFriend.name)}><Text style={styles.buttonText}>{selectedFriend?.followed ? "متابَع" : "متابعة"}</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.button} onPress={() => selectedFriend && openChatWithPeer(selectedFriend.name)}><Text style={styles.buttonText}>💬 مراسلة</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.button} onPress={() => { if (!selectedFriend) return; const peer = selectedFriend.name; setSelectedFriend(null); setChatPeerName(peer); startRealCall("audio", peer); }}><Text style={styles.buttonText}>📞 اتصال صوتي</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => setSelectedFriend(null)}><Text style={styles.link}>إغلاق</Text></TouchableOpacity>
+            <ScrollView>
+              <Text style={styles.panelTitle}>صفحة {selectedFriend?.name}</Text>
+              <Text style={styles.postTag}>{selectedFriend?.handle} • {selectedFriend?.mutual}</Text>
+              <Text style={styles.panelSub}>{selectedFriend?.bio}</Text>
+              <Text style={styles.postTag}>منشورات: {selectedFriend?.postsCount || 0} • متابعون: {selectedFriend?.followersCount || "0"} • متابَعة: {selectedFriend?.followingCount || 0}</Text>
+              <TouchableOpacity style={styles.button} onPress={() => selectedFriend && toggleFollow(selectedFriend.name)}><Text style={styles.buttonText}>{selectedFriend?.followed ? "متابَع" : "متابعة"}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.button} onPress={() => selectedFriend && openChatWithPeer(selectedFriend.name)}><Text style={styles.buttonText}>💬 مراسلة</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.button} onPress={() => { if (!selectedFriend) return; const peer = selectedFriend.name; setSelectedFriend(null); setChatPeerName(peer); startRealCall("audio", peer); }}><Text style={styles.buttonText}>📞 اتصال صوتي</Text></TouchableOpacity>
+              <Text style={styles.sectionTitle}>منشورات الناشر</Text>
+              {posts.filter((pt) => pt.author_name === selectedFriend?.name).map((pt) => (
+                <View key={pt.id} style={styles.msgItem}><Text style={styles.postBody}>{pt.body}</Text></View>
+              ))}
+              <TouchableOpacity onPress={() => setSelectedFriend(null)}><Text style={styles.link}>إغلاق</Text></TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
