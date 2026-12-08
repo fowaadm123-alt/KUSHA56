@@ -114,16 +114,12 @@ export default function App() {
   };
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
   const startRealCall = (kind: "audio" | "video", peer?: string | null) => {
-    const target = peer || chatPeerName || "KUSHA56_Room";
-    const slug = "KUSHA56_" + encodeURIComponent(target.replace(/[^a-zA-Z0-9؀-ۿ_-]/g, "_").slice(0, 28) || "room") + (kind === "video" ? "_video" : "_audio");
+    const raw = (peer || chatPeerName || "Call").replace(/^KUSHA56_/i, "").trim() || "Call";
+    const slug = "KUSHA56_" + encodeURIComponent(raw.replace(/[^a-zA-Z0-9؀-ۿ_-]/g, "_").slice(0, 24) || "Call") + (kind === "video" ? "_video" : "_audio");
     const url = "https://meet.jit.si/" + slug;
     setCallType(kind);
-    showMessage(kind === "video" ? "جاري فتح غرفة مكالمة الفيديو..." : "جاري فتح غرفة الاتصال الصوتي...");
-    try {
-      if (typeof window !== "undefined" && window.open) {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
-    } catch {}
+    showMessage((kind === "video" ? "مكالمة فيديو: " : "اتصال صوتي: ") + url);
+    try { if (typeof window !== "undefined" && window.open) window.open(url, "_blank", "noopener,noreferrer"); } catch {}
   };
 
   const loadSupabaseData = async (activeEmail: string) => {
