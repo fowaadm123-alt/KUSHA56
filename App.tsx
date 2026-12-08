@@ -517,7 +517,8 @@ export default function App() {
                 <Text style={styles.panelTitle}>{displayName}</Text>
                 <Text style={styles.postTag}>@{username} • {userEmail}</Text>
                 <Text style={styles.panelSub}>{bio}</Text>
-                <TouchableOpacity style={styles.button} onPress={() => setProfileModal("settings")}><Text style={styles.buttonText}>الإعدادات</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => handleShareProfile((typeof username !== "undefined" ? username : ""), (typeof displayName !== "undefined" ? displayName : ""))} style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#7C3AED", alignItems: "center", marginBottom: 8 }}><Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>↗ مشاركة رابط الملف الشخصي</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.button} onPress={() => setProfileModal("settings")}><Text style={styles.buttonText}>الإعدادات</Text></TouchableOpacity>
                 <TouchableOpacity style={styles.button} onPress={handleLogout}><Text style={styles.buttonText}>تسجيل خروج</Text></TouchableOpacity>
               </View>
             )}
