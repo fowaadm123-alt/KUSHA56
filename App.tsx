@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { supabase } from "./supabase";
+import { getLocalMedia, createPeerConnection, subscribeIncomingCalls, IncomingCallData } from "./rtcCallHelper";
 
 type ProfileItem = {
   id: string;
@@ -59,10 +60,39 @@ export default function App() {
   const [activeCall, setActiveCall] = useState<CallSession | null>(null);
   const [micMuted, setMicMuted] = useState<boolean>(false);
   const [camOff, setCamOff] = useState<boolean>(false);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallData | null>(null);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const pcRef = React.useRef<RTCPeerConnection | null>(null);
+  const localAudioRef = React.useRef<HTMLAudioElement | null>(null);
+  const remoteAudioRef = React.useRef<HTMLAudioElement | null>(null);
+  const localVideoRef = React.useRef<HTMLVideoElement | null>(null);
+  const remoteVideoRef = React.useRef<HTMLVideoElement | null>(null);
   const [callNotice, setCallNotice] = useState<string>("");
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    useEffect(() => {
+    if (!userEmail) return;
+    return subscribeIncomingCalls(userEmail, (row) => {
+      if (row.status === "calling" && String(row.callee_email || "").toLowerCase() === userEmail.toLowerCase()) {
+        setIncomingCall(row);
+      } else if (row.status === "ended" || row.status === "rejected") {
+        setIncomingCall((cur) => (cur && String(cur.id) === String(row.id) ? null : cur));
+      }
+    });
+  }, [userEmail]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (localStream && localVideoRef.current) (localVideoRef.current as any).srcObject = localStream;
+    if (remoteStream && remoteVideoRef.current) (remoteVideoRef.current as any).srcObject = remoteStream;
+    if (remoteStream && remoteAudioRef.current) {
+      (remoteAudioRef.current as any).srcObject = remoteStream;
+      (remoteAudioRef.current as any).play?.().catch(() => {});
+    }
+  }, [localStream, remoteStream, activeCall]);
+
+  supabase.auth.getSession().then(({ data }) => {
       const em = data?.session?.user?.email || "";
       if (em) setUserEmail(em.toLowerCase());
     });
@@ -160,7 +190,39 @@ export default function App() {
     };
   }, [userEmail, peerEmail]);
 
+  const attachMedia = async (type: "audio" | "video") => {
+    try {
+      const stream = await getLocalMedia(type);
+      if (stream) {
+        setLocalStream(stream);
+        const pc = createPeerConnection(stream, (rs) => setRemoteStream(rs), () => {});
+        pcRef.current = pc;
+        if (pc && pc.createOffer) {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+        }
+      }
+    } catch (_) {}
+  };
+  const acceptIncomingCall = async () => {
+    if (!incomingCall) return;
+    const inc = incomingCall;
+    setIncomingCall(null);
+    setPeerEmail(inc.caller_email);
+    setPeerName(inc.caller_email);
+    setTab("chats");
+    setActiveCall({ type: inc.call_type, peerName: inc.caller_email, status: "متصل الآن", id: inc.id });
+    await attachMedia(inc.call_type);
+    try { await supabase.from("calls").update({ status: "connected" }).eq("id", inc.id); } catch (_) {}
+  };
+  const rejectIncomingCall = async () => {
+    if (!incomingCall) return;
+    const inc = incomingCall;
+    setIncomingCall(null);
+    try { await supabase.from("calls").update({ status: "rejected" }).eq("id", inc.id); } catch (_) {}
+  };
   const startCall = async (type: "audio" | "video") => {
+    await attachMedia(type);
     if (!userEmail || !peerEmail) return;
     setCallNotice("");
     setMicMuted(false);
@@ -195,6 +257,11 @@ export default function App() {
   };
 
   const endCall = async () => {
+    localStream?.getTracks().forEach((t) => t.stop());
+    setLocalStream(null);
+    setRemoteStream(null);
+    pcRef.current?.close?.();
+    pcRef.current = null;
     const current = activeCall;
     setActiveCall(null);
     setCallNotice("");
@@ -478,7 +545,17 @@ export default function App() {
 
                 {!!callNotice && <Text style={styles.noticeText}>{callNotice}</Text>}
 
-                {activeCall && (
+                {incomingCall && (
+      <View style={styles.callOverlayCard}>
+        <Text style={styles.callTitle}>مكالمة {incomingCall.call_type === "video" ? "فيديو" : "صوتية"} واردة من {incomingCall.caller_email}</Text>
+        <View style={styles.callControlsRow}>
+          <TouchableOpacity style={[styles.ctrlBtn, { backgroundColor: "#00a884" }]} onPress={acceptIncomingCall}><Text style={styles.ctrlBtnText}>قبول</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.endCallBtn} onPress={rejectIncomingCall}><Text style={styles.endCallText}>رفض</Text></TouchableOpacity>
+        </View>
+      </View>
+    )}
+    {typeof document !== "undefined" && React.createElement("div", { style: { display: "none" } }, React.createElement("audio", { ref: remoteAudioRef, autoPlay: true, playsInline: true }), React.createElement("video", { ref: localVideoRef, autoPlay: true, muted: true, playsInline: true }), React.createElement("video", { ref: remoteVideoRef, autoPlay: true, playsInline: true }))}
+    {activeCall && (
                   <View style={styles.callOverlayCard}>
                     <Text style={styles.callTitle}>
                       {activeCall.type === "video"
