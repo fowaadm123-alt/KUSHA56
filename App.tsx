@@ -494,16 +494,14 @@ export default function App() {
               <Text style={styles.emptyText}>لا توجد حسابات مطابقة حالياً</Text>
             )}
             {visibleProfiles.map((item) => (
-              <View key={"F"} style={styles.chatRow}>
+              <View key={String(item?.id || item?.email || item?.username || "row")} style={styles.chatRow}>
                 <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>
-                    {"F"}
-                  </Text>
+                  <Text style={styles.avatarText}>{(((item?.full_name || item?.username || item?.email || "U")[0] || "U").toUpperCase())}</Text>
                 </View>
                 <View style={styles.rowInfo}>
-                  <Text style={styles.rowName}>{"F"}</Text>
+                  <Text style={styles.rowName}>{item?.full_name || item?.username || item?.email || "مستخدم"}</Text>
                   <Text style={styles.rowSub}>
-                    @{"F"} • {"F"}
+                    @"F" • "F"
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -524,18 +522,16 @@ export default function App() {
                 <Text style={styles.sectionHeading}>اختر حساباً لبدء الدردشة</Text>
                 {visibleProfiles.map((item) => (
                   <TouchableOpacity
-                    key={"F"}
+                    key={String(item?.id || item?.email || item?.username || "row")}
                     style={styles.chatRow}
                     onPress={() => {}}
                   >
                     <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>
-                        {"F"}
-                      </Text>
+                      <Text style={styles.avatarText}>{(((item?.full_name || item?.username || item?.email || "U")[0] || "U").toUpperCase())}</Text>
                     </View>
                     <View style={styles.rowInfo}>
-                      <Text style={styles.rowName}>{"F"}</Text>
-                      <Text style={styles.rowSub}>{"F"}</Text>
+                      <Text style={styles.rowName}>{item?.full_name || item?.username || item?.email || "مستخدم"}</Text>
+                      <Text style={styles.rowSub}>{item?.username ? `@${item.username}` : (item?.email || "")}</Text>
                     </View>
                     <Text style={styles.openHint}>فتح</Text>
                   </TouchableOpacity>
@@ -580,7 +576,7 @@ export default function App() {
                     <View style={styles.callActiveCrimsonBg}>
       <View style={{ alignItems: "flex-end", width: "100%", paddingHorizontal: 6 }}>
       <Text style={{ color: "#f8fafc", fontSize: 16, fontWeight: "700" }}>
-        {"F"}
+        "F"
       </Text>
       <Text style={{ color: "#94a3b8", fontSize: 12, marginTop: 2 }}>
         🔒 مشفرة تماماً بين الطرفين
@@ -589,7 +585,7 @@ export default function App() {
     <View style={styles.callCrimsonHeader}>
         <View style={styles.callCrimsonAvatar}>
           <Text style={styles.callCrimsonInitial}>
-            {"F"}
+            "F"
           </Text>
         </View>
         <Text style={styles.callCrimsonName}>
