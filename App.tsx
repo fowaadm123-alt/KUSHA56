@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   SafeAreaView,
   View,
@@ -10,7 +10,11 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { supabase } from "./supabase";
-import { getLocalMedia, createPeerConnection, subscribeIncomingCalls, IncomingCallData } from "./rtcCallHelper";
+import {
+  getLocalMedia,
+  subscribeIncomingCalls,
+  IncomingCallData,
+} from "./rtcCallHelper";
 
 type ProfileItem = {
   id: string;
@@ -25,14 +29,6 @@ type ChatMessage = {
   receiver_email: string;
   body: string;
   created_at?: string;
-};
-
-type CallSession = {
-  id?: number | string;
-  type: "audio" | "video";
-  peerEmail: string;
-  peerName: string;
-  status: "calling" | "connected" | "ended";
 };
 
 export default function App() {
@@ -57,46 +53,42 @@ export default function App() {
   const [sendingMsg, setSendingMsg] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string>("");
 
-  const [activeCall, setActiveCall] = useState<CallSession | null>(null);
+  const [callMode, setCallMode] = useState<"audio" | "video" | null>(null);
+  const [callId, setCallId] = useState<number | string | null>(null);
   const [micMuted, setMicMuted] = useState<boolean>(false);
   const [camOff, setCamOff] = useState<boolean>(false);
   const [incomingCall, setIncomingCall] = useState<IncomingCallData | null>(null);
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
-  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const pcRef = React.useRef<RTCPeerConnection | null>(null);
-  const localAudioRef = React.useRef<HTMLAudioElement | null>(null);
-  const remoteAudioRef = React.useRef<HTMLAudioElement | null>(null);
-  const localVideoRef = React.useRef<HTMLVideoElement | null>(null);
-  const remoteVideoRef = React.useRef<HTMLVideoElement | null>(null);
-  const [callNotice, setCallNotice] = useState<string>("");
+  const localStreamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
-    useEffect(() => {
-    if (!userEmail) return;
-    return subscribeIncomingCalls(userEmail, (row) => {
-      if (row.status === "calling" && String(row.callee_email || "").toLowerCase() === userEmail.toLowerCase()) {
-        setIncomingCall(row);
-      } else if (row.status === "ended" || row.status === "rejected") {
-        setIncomingCall((cur) => (cur && String(cur.id) === String(row.id) ? null : cur));
-      }
-    });
-  }, [userEmail]);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    if (localStream && localVideoRef.current) (localVideoRef.current as any).srcObject = localStream;
-    if (remoteStream && remoteVideoRef.current) (remoteVideoRef.current as any).srcObject = remoteStream;
-    if (remoteStream && remoteAudioRef.current) {
-      (remoteAudioRef.current as any).srcObject = remoteStream;
-      (remoteAudioRef.current as any).play?.().catch(() => {});
-    }
-  }, [localStream, remoteStream, activeCall]);
-
-  supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data }) => {
       const em = data?.session?.user?.email || "";
       if (em) setUserEmail(em.toLowerCase());
     });
   }, []);
+
+  useEffect(() => {
+    if (!userEmail) return;
+    return subscribeIncomingCalls(userEmail, (row) => {
+      const me = userEmail.toLowerCase();
+      if (
+        row.status === "calling" &&
+        String(row.callee_email || "").toLowerCase() === me
+      ) {
+        setIncomingCall(row);
+      } else if (row.status === "ended" || row.status === "rejected") {
+        setIncomingCall((cur) =>
+          cur && String(cur.id) === String(row.id) ? null : cur
+        );
+        if (callId && String(callId) === String(row.id)) {
+          localStreamRef.current?.getTracks().forEach((t) => t.stop());
+          localStreamRef.current = null;
+          setCallMode(null);
+          setCallId(null);
+        }
+      }
+    });
+  }, [userEmail, callId]);
 
   useEffect(() => {
     let active = true;
@@ -190,89 +182,95 @@ export default function App() {
     };
   }, [userEmail, peerEmail]);
 
-  const attachMedia = async (type: "audio" | "video") => {
-    try {
-      const stream = await getLocalMedia(type);
-      if (stream) {
-        setLocalStream(stream);
-        const pc = createPeerConnection(stream, (rs) => setRemoteStream(rs), () => {});
-        pcRef.current = pc;
-        if (pc && pc.createOffer) {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-        }
-      }
-    } catch (_) {}
-  };
-  const acceptIncomingCall = async () => {
-    if (!incomingCall) return;
-    const inc = incomingCall;
-    setIncomingCall(null);
-    setPeerEmail(inc.caller_email);
-    setPeerName(inc.caller_email);
-    setTab("chats");
-    setActiveCall({ type: inc.call_type, peerName: inc.caller_email, status: "متصل الآن", id: inc.id });
-    await attachMedia(inc.call_type);
-    try { await supabase.from("calls").update({ status: "connected" }).eq("id", inc.id); } catch (_) {}
-  };
-  const rejectIncomingCall = async () => {
-    if (!incomingCall) return;
-    const inc = incomingCall;
-    setIncomingCall(null);
-    try { await supabase.from("calls").update({ status: "rejected" }).eq("id", inc.id); } catch (_) {}
-  };
-  const startCall = async (type: "audio" | "video") => {
-    await attachMedia(type);
-    if (!userEmail || !peerEmail) return;
-    setCallNotice("");
-    setMicMuted(false);
-    setCamOff(type === "audio");
+  const startCall = async (
+    mode: "audio" | "video",
+    targetEmail?: string,
+    existingId?: number | string
+  ) => {
+    const dest = (targetEmail || peerEmail || "").toLowerCase();
+    if (!userEmail || !dest) return;
 
-    const session: CallSession = {
-      type,
-      peerEmail: peerEmail.toLowerCase(),
-      peerName: peerName || peerEmail,
-      status: "calling",
-    };
-    setActiveCall(session);
+    setMicMuted(false);
+    setCamOff(mode === "audio");
+    setCallMode(mode);
+
+    try {
+      const stream = await getLocalMedia(mode);
+      localStreamRef.current = stream;
+    } catch (_) {}
+
+    if (existingId) {
+      setCallId(existingId);
+      try {
+        await supabase
+          .from("calls")
+          .update({ status: "connected" })
+          .eq("id", existingId);
+      } catch (_) {}
+      return;
+    }
 
     try {
       const { data } = await supabase
         .from("calls")
         .insert({
           caller_email: userEmail.toLowerCase(),
-          callee_email: peerEmail.toLowerCase(),
-          call_type: type,
+          callee_email: dest,
+          call_type: mode,
           status: "calling",
         })
         .select("id")
         .single();
-
-      if (data?.id) {
-        setActiveCall((prev) => (prev ? { ...prev, id: data.id } : prev));
-      }
-    } catch (_) {
-      setCallNotice("تم فتح شاشة الاتصال");
-    }
+      if (data?.id) setCallId(data.id);
+    } catch (_) {}
   };
 
   const endCall = async () => {
-    localStream?.getTracks().forEach((t) => t.stop());
-    setLocalStream(null);
-    setRemoteStream(null);
-    pcRef.current?.close?.();
-    pcRef.current = null;
-    const current = activeCall;
-    setActiveCall(null);
-    setCallNotice("");
-    if (current?.id) {
+    const curId = callId;
+    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    localStreamRef.current = null;
+    setCallMode(null);
+    setCallId(null);
+    if (curId) {
       try {
-        await supabase
-          .from("calls")
-          .update({ status: "ended" })
-          .eq("id", current.id);
+        await supabase.from("calls").update({ status: "ended" }).eq("id", curId);
       } catch (_) {}
     }
+  };
+
+  const toggleMic = () => {
+    const next = !micMuted;
+    setMicMuted(next);
+    localStreamRef.current?.getAudioTracks().forEach((t) => {
+      t.enabled = !next;
+    });
+  };
+
+  const toggleCam = () => {
+    const next = !camOff;
+    setCamOff(next);
+    localStreamRef.current?.getVideoTracks().forEach((t) => {
+      t.enabled = !next;
+    });
+  };
+
+  const acceptIncoming = async () => {
+    if (!incomingCall) return;
+    const inc = incomingCall;
+    setIncomingCall(null);
+    setPeerEmail(inc.caller_email.toLowerCase());
+    setPeerName(inc.caller_email.toLowerCase());
+    setTab("chats");
+    await startCall(inc.call_type, inc.caller_email, inc.id);
+  };
+
+  const rejectIncoming = async () => {
+    if (!incomingCall) return;
+    const inc = incomingCall;
+    setIncomingCall(null);
+    try {
+      await supabase.from("calls").update({ status: "rejected" }).eq("id", inc.id);
+    } catch (_) {}
   };
 
   const openChatWith = (target: ProfileItem) => {
@@ -355,12 +353,12 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    await endCall();
     await supabase.auth.signOut();
     setUserEmail("");
     setPasswordInput("");
     setPeerEmail("");
     setMessages([]);
-    setActiveCall(null);
   };
 
   if (!userEmail) {
@@ -444,6 +442,23 @@ export default function App() {
         <Text style={styles.headerTitle}>KUSHA56</Text>
         <Text style={styles.headerUser}>{userEmail}</Text>
       </View>
+
+      {incomingCall && (
+        <View style={styles.incomingBanner}>
+          <Text style={styles.callTitle}>
+            مكالمة {incomingCall.call_type === "video" ? "فيديو" : "صوتية"} واردة من{" "}
+            {incomingCall.caller_email}
+          </Text>
+          <View style={styles.callControlsRow}>
+            <TouchableOpacity style={styles.acceptBtn} onPress={acceptIncoming}>
+              <Text style={styles.callBtnText}>قبول</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.endCallBtn} onPress={rejectIncoming}>
+              <Text style={styles.endCallText}>رفض</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {tab === "search" && (
         <View style={styles.searchWrap}>
@@ -543,57 +558,30 @@ export default function App() {
                   </View>
                 </View>
 
-                {!!callNotice && <Text style={styles.noticeText}>{callNotice}</Text>}
-
-                {incomingCall && (
-      <View style={styles.callOverlayCard}>
-        <Text style={styles.callTitle}>مكالمة {incomingCall.call_type === "video" ? "فيديو" : "صوتية"} واردة من {incomingCall.caller_email}</Text>
-        <View style={styles.callControlsRow}>
-          <TouchableOpacity style={[styles.ctrlBtn, { backgroundColor: "#00a884" }]} onPress={acceptIncomingCall}><Text style={styles.ctrlBtnText}>قبول</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.endCallBtn} onPress={rejectIncomingCall}><Text style={styles.endCallText}>رفض</Text></TouchableOpacity>
-        </View>
-      </View>
-    )}
-    {typeof document !== "undefined" && React.createElement("div", { style: { display: "none" } }, React.createElement("audio", { ref: remoteAudioRef, autoPlay: true, playsInline: true }), React.createElement("video", { ref: localVideoRef, autoPlay: true, muted: true, playsInline: true }), React.createElement("video", { ref: remoteVideoRef, autoPlay: true, playsInline: true }))}
-    {activeCall && (
+                {callMode && (
                   <View style={styles.callOverlayCard}>
                     <Text style={styles.callTitle}>
-                      {activeCall.type === "video"
-                        ? "مكالمة فيديو مع "
-                        : "مكالمة صوتية مع "}
-                      {activeCall.peerName}
+                      {callMode === "video" ? "مكالمة فيديو مع " : "مكالمة صوتية مع "}
+                      {peerName || peerEmail}
                     </Text>
-                    <Text style={styles.callStatusText}>
-                      {activeCall.status === "calling"
-                        ? "جاري الاتصال..."
-                        : "متصل الآن"}
-                    </Text>
+                    <Text style={styles.callStatusText}>جاري الاتصال...</Text>
 
                     <View style={styles.callControlsRow}>
-                      <TouchableOpacity
-                        style={[styles.ctrlBtn, micMuted && styles.ctrlBtnActive]}
-                        onPress={() => setMicMuted((m) => !m)}
-                      >
+                      <TouchableOpacity style={styles.ctrlBtn} onPress={toggleMic}>
                         <Text style={styles.ctrlBtnText}>
                           {micMuted ? "تشغيل المايك" : "كتم المايك"}
                         </Text>
                       </TouchableOpacity>
 
-                      {activeCall.type === "video" && (
-                        <TouchableOpacity
-                          style={[styles.ctrlBtn, camOff && styles.ctrlBtnActive]}
-                          onPress={() => setCamOff((c) => !c)}
-                        >
+                      {callMode === "video" && (
+                        <TouchableOpacity style={styles.ctrlBtn} onPress={toggleCam}>
                           <Text style={styles.ctrlBtnText}>
                             {camOff ? "تشغيل الكاميرا" : "إيقاف الكاميرا"}
                           </Text>
                         </TouchableOpacity>
                       )}
 
-                      <TouchableOpacity
-                        style={styles.endCallBtn}
-                        onPress={endCall}
-                      >
+                      <TouchableOpacity style={styles.endCallBtn} onPress={endCall}>
                         <Text style={styles.endCallText}>إنهاء</Text>
                       </TouchableOpacity>
                     </View>
@@ -695,6 +683,13 @@ const styles = StyleSheet.create({
   },
   headerTitle: { color: "#e9edef", fontSize: 21, fontWeight: "700" },
   headerUser: { color: "#8696a0", fontSize: 12 },
+  incomingBanner: {
+    backgroundColor: "#182229",
+    borderBottomWidth: 1,
+    borderBottomColor: "#25d366",
+    padding: 12,
+    alignItems: "center",
+  },
   searchWrap: {
     paddingHorizontal: 14,
     paddingTop: 10,
@@ -797,7 +792,7 @@ const styles = StyleSheet.create({
     borderColor: "#25d366",
     alignItems: "center",
   },
-  callTitle: { color: "#e9edef", fontSize: 15, fontWeight: "700" },
+  callTitle: { color: "#e9edef", fontSize: 14, fontWeight: "700", textAlign: "center" },
   callStatusText: { color: "#25d366", fontSize: 12, marginTop: 4 },
   callControlsRow: {
     flexDirection: "row-reverse",
@@ -813,7 +808,14 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
     marginVertical: 3,
   },
-  ctrlBtnActive: { backgroundColor: "#374045" },
+  acceptBtn: {
+    backgroundColor: "#00a884",
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
+    marginHorizontal: 4,
+    marginVertical: 3,
+  },
   ctrlBtnText: { color: "#e9edef", fontSize: 12, fontWeight: "600" },
   endCallBtn: {
     backgroundColor: "#ea4335",
@@ -824,7 +826,6 @@ const styles = StyleSheet.create({
     marginVertical: 3,
   },
   endCallText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
-  noticeText: { color: "#8696a0", fontSize: 12, textAlign: "right", marginTop: 6 },
   messagesList: { minHeight: 180, paddingVertical: 10 },
   bubble: {
     maxWidth: "82%",
