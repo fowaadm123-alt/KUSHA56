@@ -312,11 +312,7 @@ export default function App() {
             {bottomTab === "home" && (
               <>
                 {liveRoomUrl && (
-                  <View style={styles.activeCallBanner}>
-                    <Text style={styles.activeCallText}>🔴 بث مباشر نشط</Text>
-                    <TouchableOpacity style={styles.endCallBtn} onPress={() => setLiveRoomUrl(null)}><Text style={styles.endCallText}>إنهاء</Text></TouchableOpacity>
-                    {typeof document !== "undefined" ? React.createElement("iframe", { src: liveRoomUrl, allow: "camera; microphone; fullscreen; autoplay", style: { width: "100%", height: 240, border: 0, borderRadius: 8, marginTop: 6 } }) : null}
-                  </View>
+                  
                 )}
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث في KUSHA56..." placeholderTextColor="#71717a" value={searchQuery} onChangeText={setSearchQuery} />
                 <View style={styles.composerBox}>
@@ -434,16 +430,16 @@ export default function App() {
           )}
         </View>
       )}
-      <Modal visible={!!callType && !!callRoomUrl} animationType="slide">
+      <Modal visible={!!callType && !!callRoomUrl} animationType="slide" presentationStyle="fullScreen">
         <View style={styles.fullChatPage}>
           <View style={styles.fullChatCard}>
             <View style={styles.chatHeader}>
-              <Text style={styles.chatTitle}>{callPeerName || chatPeerName || "مكالمة"}</Text>
+              <Text style={styles.chatTitle}>KUSHA56 • {callPeerName || chatPeerName || "مكالمة"}</Text>
               <TouchableOpacity style={styles.endCallBtn} onPress={() => { setCallType(null); setCallRoomUrl(null); setCallPeerName(null); }}>
                 <Text style={styles.endCallText}>إنهاء المكالمة</Text>
               </TouchableOpacity>
             </View>
-            <Text style={styles.postTag}>{callType === "video" ? "📹 مكالمة فيديو" : "📞 اتصال صوتي"} • {callPeerName || chatPeerName || ""}</Text>
+            <Text style={styles.postTag}>KUSHA56 • {callPeerName || chatPeerName || "مكالمة"} ({callType === "video" ? "فيديو" : "صوتي"})</Text>
             {typeof document !== "undefined" && callRoomUrl ? React.createElement("iframe", {
               src: callRoomUrl,
               allow: "camera; microphone; fullscreen; autoplay",
@@ -463,11 +459,7 @@ export default function App() {
               </View>
             </View>
             {callType && callRoomUrl && (
-              <View style={styles.activeCallBanner}>
-                <Text style={styles.activeCallText}>{callType === "video" ? "📹 فيديو: " + (chatPeerName || "") : "📞 صوتي: " + (chatPeerName || "")}</Text>
-                {typeof document !== "undefined" && callRoomUrl ? React.createElement("iframe", { src: callRoomUrl, allow: "camera; microphone; fullscreen; autoplay", style: { width: "100%", height: 260, border: 0, borderRadius: 8, marginTop: 6 } }) : null}
-                <TouchableOpacity style={styles.endCallBtn} onPress={() => { setCallType(null); setCallRoomUrl(null); }}><Text style={styles.endCallText}>إنهاء</Text></TouchableOpacity>
-              </View>
+              
             )}
             <ScrollView style={styles.chatHistoryList}>{peerMessages.map((m) => (<View key={m.id} style={styles.msgItem}><Text style={styles.postTag}>{m.sender_name}</Text><Text style={styles.postBody}>{m.content}</Text></View>))}</ScrollView>
             <View style={styles.composerBox}>
