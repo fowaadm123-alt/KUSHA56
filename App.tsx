@@ -57,6 +57,45 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<"home" | "friends" | "inbox" | "profile">("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
+  // KUSHA_DEBUG_PROFILES_SEARCH
+  useEffect(() => {
+    const q = String(friendSearchQuery || "").trim().replace(/^@/, "");
+    let active = true;
+    (async () => {
+      try {
+        if (typeof supabase === "undefined" || !supabase || typeof supabase.from !== "function") return;
+        const query = supabase.from("profiles").select("email, username, full_name").limit(50);
+        const { data, error } = q
+          ? await query.or(`email.ilike.%${q}%,username.ilike.%${q}%,full_name.ilike.%${q}%`)
+          : await query;
+        if (!active) return;
+        if (!error && Array.isArray(data) && typeof setRemoteUsers === "function") {
+          setRemoteUsers((prev: any[]) => {
+            const mapped = data.map((p: any, i: number) => {
+              const base = String(p?.username || "").replace(/^@/, "").trim() || (p?.email ? String(p.email).split("@")[0] : ("user_" + i));
+              return {
+                id: p?.email || ("p_" + i),
+                name: p?.full_name || p?.username || p?.email || "مستخدم",
+                full_name: p?.full_name || "",
+                username: base,
+                handle: "@" + base,
+                email: p?.email || "",
+                followers: 0,
+                following: false
+              };
+            });
+            const mapByKey = new Map<string, any>();
+            for (const item of [...(Array.isArray(prev) ? prev : []), ...mapped]) {
+              const k = String(item?.email || item?.handle || item?.name || "").toLowerCase();
+              if (k) mapByKey.set(k, item);
+            }
+            return Array.from(mapByKey.values());
+          });
+        }
+      } catch (_) {}
+    })();
+    return () => { active = false; };
+  }, [bottomTab, friendSearchQuery]);
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
   // KUSHA_FORCE_PROFILES_SYNC_V3
   useEffect(() => {
