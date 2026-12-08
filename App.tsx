@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   SafeAreaView,
   View,
@@ -47,6 +47,7 @@ type ChatMsg = {
   id: string;
   kind: "text" | "audio";
   text: string;
+  audioUrl?: string;
   durationSec?: number;
   mine: boolean;
   time: string;
@@ -114,6 +115,13 @@ const INITIAL_THREADS: ChatThread[] = [
   },
 ];
 
+const ICE_SERVERS: RTCConfiguration = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+  ],
+};
+
 function CallPortal({ children }: { children: React.ReactNode }) {
   if (Platform.OS === "web" && typeof document !== "undefined" && document.body) {
     try {
@@ -172,12 +180,44 @@ export default function App() {
   const [chatInput, setChatInput] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
   const timerRef = useRef<any>(null);
+  const recorderRef = useRef<any>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
 
   const [callPeer, setCallPeer] = useState<string | null>(null);
   const [callMode, setCallMode] = useState<CallMode>("audio");
+  const [callStatus, setCallStatus] = useState("جارٍ الاتصال...");
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      cleanupMediaAndCall();
+    };
+  }, []);
+
+  const cleanupMediaAndCall = () => {
+    try {
+      if (pcRef.current) {
+        pcRef.current.close();
+        pcRef.current = null;
+      }
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+        localStreamRef.current = null;
+      }
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.pause();
+      }
+    } catch {}
+  };
 
   const visiblePosts = useMemo(() => {
     return posts.filter((item) => {
@@ -211,11 +251,102 @@ export default function App() {
     setDraftPost("");
   };
 
-  const startCall = (name: string, mode: CallMode) => {
+  const startCall = async (name: string, mode: CallMode) => {
+    cleanupMediaAndCall();
     setCallPeer(name);
     setCallMode(mode);
     setMuted(false);
     setCameraOff(mode === "audio");
+    setCallStatus(
+      mode === "video"
+        ? "تهيئة الكاميرا والصوت وخادم ICE..."
+        : "تهيئة الميكروفون وخادم ICE..."
+    );
+
+    if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: mode === "video",
+        });
+        localStreamRef.current = stream;
+
+        if (mode === "video" && localVideoRef.current) {
+          localVideoRef.current.srcObject = stream;
+          await localVideoRef.current.play().catch(() => {});
+        }
+
+        const pc = new RTCPeerConnection(ICE_SERVERS);
+        pcRef.current = pc;
+
+        stream.getTracks().forEach((track) => {
+          pc.addTrack(track, stream);
+        });
+
+        pc.ontrack = (event) => {
+          const [remoteStream] = event.streams;
+          if (remoteStream && remoteAudioRef.current) {
+            remoteAudioRef.current.srcObject = remoteStream;
+            remoteAudioRef.current.play().catch(() => {});
+          }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          const st = pc.iceConnectionState;
+          if (st === "connected" || st === "completed") {
+            setCallStatus("متصل عبر خادم الوسائط");
+          } else if (st === "checking") {
+            setCallStatus("جارٍ التحقق من المسار عبر STUN...");
+          } else if (st === "failed" || st === "disconnected") {
+            setCallStatus("انقطع الاتصال أو تعذر الوصول للطرف الآخر");
+          }
+        };
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        setCallStatus(
+          mode === "video"
+            ? "بث الفيديو والصوت جاهز · بانتظار الطرف الآخر"
+            : "القناة الصوتية جاهزة · بانتظار الطرف الآخر"
+        );
+      } catch {
+        setCallStatus("تعذر الوصول للميكروفون أو الكاميرا · تحقق من الأذونات");
+      }
+    } else {
+      setCallStatus(mode === "video" ? "مكالمة فيديو" : "مكالمة صوتية");
+    }
+  };
+
+  const toggleMute = () => {
+    setMuted((prev) => {
+      const next = !prev;
+      if (localStreamRef.current) {
+        localStreamRef.current.getAudioTracks().forEach((t) => {
+          t.enabled = !next;
+        });
+      }
+      return next;
+    });
+  };
+
+  const toggleCamera = () => {
+    setCameraOff((prev) => {
+      const next = !prev;
+      if (localStreamRef.current) {
+        localStreamRef.current.getVideoTracks().forEach((t) => {
+          t.enabled = !next;
+        });
+      }
+      return next;
+    });
+  };
+
+  const endCall = () => {
+    cleanupMediaAndCall();
+    setCallPeer(null);
+    setMuted(false);
+    setCameraOff(false);
+    setCallStatus("جارٍ الاتصال...");
   };
 
   const appendMessageToThread = (threadId: string, msg: ChatMsg, previewText: string) => {
@@ -248,42 +379,114 @@ export default function App() {
     setChatInput("");
   };
 
-  const toggleVoiceRecord = () => {
+  const finalizeRecording = async (threadId: string, dur: number, audioUrl?: string) => {
+    const safeDur = Math.max(1, dur);
+    appendMessageToThread(
+      threadId,
+      {
+        id: String(Date.now()),
+        kind: "audio",
+        text: `تسجيل صوتي (${safeDur}ث)`,
+        audioUrl,
+        durationSec: safeDur,
+        mine: true,
+        time: "الآن",
+      },
+      `🎤 تسجيل صوتي (${safeDur}ث)`
+    );
+  };
+
+  const toggleVoiceRecord = async () => {
     if (!openThread) return;
+    const currentThreadId = openThread.id;
+
     if (!isRecording) {
       setIsRecording(true);
       setRecordSeconds(1);
       timerRef.current = setInterval(() => {
         setRecordSeconds((s) => s + 1);
       }, 1000);
+
+      if (
+        Platform.OS === "web" &&
+        typeof navigator !== "undefined" &&
+        navigator.mediaDevices?.getUserMedia &&
+        typeof MediaRecorder !== "undefined"
+      ) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunksRef.current = [];
+          const mr = new MediaRecorder(stream);
+          recorderRef.current = mr;
+
+          mr.ondataavailable = (ev: BlobEvent) => {
+            if (ev.data && ev.data.size > 0) {
+              audioChunksRef.current.push(ev.data);
+            }
+          };
+
+          mr.onstop = () => {
+            stream.getTracks().forEach((track) => track.stop());
+            const blob = new Blob(audioChunksRef.current, {
+              type: mr.mimeType || "audio/webm",
+            });
+            const url = blob.size > 0 ? URL.createObjectURL(blob) : undefined;
+            finalizeRecording(currentThreadId, recordSeconds, url);
+          };
+
+          mr.start();
+        } catch {
+          // يستمر العداد حتى لو لم يمنح المتصفح إذن الميكروفون
+        }
+      }
     } else {
+      const dur = Math.max(1, recordSeconds);
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
-      const dur = Math.max(1, recordSeconds);
       setIsRecording(false);
       setRecordSeconds(0);
-      appendMessageToThread(
-        openThread.id,
-        {
-          id: String(Date.now()),
-          kind: "audio",
-          text: `تسجيل صوتي (${dur}ث)`,
-          durationSec: dur,
-          mine: true,
-          time: "الآن",
-        },
-        `🎤 تسجيل صوتي (${dur}ث)`
-      );
+
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        try {
+          recorderRef.current.stop();
+          recorderRef.current = null;
+          return;
+        } catch {}
+      }
+
+      finalizeRecording(currentThreadId, dur);
     }
+  };
+
+  const togglePlayAudio = (msg: ChatMsg) => {
+    if (!msg.audioUrl || typeof Audio === "undefined") {
+      setPlayingMsgId((prev) => (prev === msg.id ? null : msg.id));
+      return;
+    }
+
+    if (playingMsgId === msg.id) {
+      audioPlayerRef.current?.pause();
+      setPlayingMsgId(null);
+      return;
+    }
+
+    if (!audioPlayerRef.current) {
+      audioPlayerRef.current = new Audio();
+    }
+    const player = audioPlayerRef.current;
+    player.pause();
+    player.src = msg.audioUrl;
+    player.onended = () => setPlayingMsgId(null);
+    player.play().catch(() => {});
+    setPlayingMsgId(msg.id);
   };
 
   const activeMessages = openThread ? messagesByThread[openThread.id] || [] : [];
 
   return (
     <SafeAreaView style={styles.screen}>
-      {/* الشريط العلوي */}
       {!openThread && (
         <View style={styles.topHeader}>
           <TouchableOpacity
@@ -556,7 +759,6 @@ export default function App() {
 
       {activeTab === "chats" && openThread && (
         <View style={styles.chatRoom}>
-          {/* رأس الدردشة مع أزرار الاتصال الصوتي والفيديو */}
           <View style={styles.chatRoomHeader}>
             <TouchableOpacity
               style={styles.backChip}
@@ -594,28 +796,39 @@ export default function App() {
             </View>
           </View>
 
-          {/* قائمة الرسائل والتسجيلات الصوتية */}
           <FlatList
             data={activeMessages}
             keyExtractor={(m) => m.id}
             style={styles.messagesList}
             contentContainerStyle={styles.messagesContent}
-            renderItem={({ item }) => (
-              <View
-                style={[
-                  styles.msgBubble,
-                  item.mine ? styles.msgMine : styles.msgTheirs,
-                ]}
-              >
-                <Text style={styles.msgText}>
-                  {item.kind === "audio" ? `🎤 ${item.text}` : item.text}
-                </Text>
-                <Text style={styles.msgTime}>{item.time}</Text>
-              </View>
-            )}
+            renderItem={({ item }) => {
+              const isPlaying = playingMsgId === item.id;
+              return (
+                <View
+                  style={[
+                    styles.msgBubble,
+                    item.mine ? styles.msgMine : styles.msgTheirs,
+                  ]}
+                >
+                  {item.kind === "audio" ? (
+                    <TouchableOpacity
+                      style={styles.audioRow}
+                      onPress={() => togglePlayAudio(item)}
+                    >
+                      <Text style={styles.audioPlayBtn}>
+                        {isPlaying ? "⏸ إيقاف" : "▶ تشغيل"}
+                      </Text>
+                      <Text style={styles.msgText}>🎤 {item.text}</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.msgText}>{item.text}</Text>
+                  )}
+                  <Text style={styles.msgTime}>{item.time}</Text>
+                </View>
+              );
+            }}
           />
 
-          {/* شريط الإدخال والتسجيل الصوتي */}
           <View style={styles.chatComposer}>
             <TouchableOpacity
               style={[
@@ -649,11 +862,10 @@ export default function App() {
       {activeTab === "profile" && (
         <View style={styles.panelBox}>
           <Text style={styles.panelHeading}>ملفي الشخصي</Text>
-          <Text style={styles.panelHint}>الواجهة الرئيسية والدردشة جاهزة</Text>
+          <Text style={styles.panelHint}>الاتصالات والتسجيل الصوتي مفعّلان</Text>
         </View>
       )}
 
-      {/* شريط التنقل السفلي الثابت */}
       {!openThread && (
         <View style={styles.bottomNav}>
           <TouchableOpacity
@@ -758,24 +970,34 @@ export default function App() {
         </View>
       )}
 
-      {/* بوابة المكالمات الصوتية ومكالمات الفيديو */}
       {callPeer && (
         <CallPortal>
           <View style={styles.callScreen}>
             <View style={styles.callTop}>
               <Text style={styles.callName}>{callPeer}</Text>
-              <Text style={styles.callStatus}>
-                {callMode === "video"
-                  ? "مكالمة فيديو · جارٍ الاتصال..."
-                  : "مكالمة صوتية · جارٍ الاتصال..."}
-              </Text>
+              <Text style={styles.callStatus}>{callStatus}</Text>
             </View>
 
             {callMode === "video" ? (
               <View style={styles.videoStage}>
-                <Text style={styles.videoStageText}>
-                  {cameraOff ? "الكاميرا متوقفة" : `بث فيديو مباشر مع ${callPeer}`}
-                </Text>
+                {Platform.OS === "web" ? (
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      borderRadius: 20,
+                      objectFit: "cover",
+                      display: cameraOff ? "none" : "block",
+                    }}
+                  />
+                ) : null}
+                {cameraOff && (
+                  <Text style={styles.videoStageText}>الكاميرا متوقفة</Text>
+                )}
               </View>
             ) : (
               <View style={styles.callAvatar}>
@@ -785,10 +1007,14 @@ export default function App() {
               </View>
             )}
 
+            {Platform.OS === "web" ? (
+              <audio ref={remoteAudioRef} autoPlay />
+            ) : null}
+
             <View style={styles.callBar}>
               <TouchableOpacity
                 style={[styles.callBtn, muted && styles.callBtnActive]}
-                onPress={() => setMuted((m) => !m)}
+                onPress={toggleMute}
               >
                 <Text
                   style={[
@@ -803,7 +1029,7 @@ export default function App() {
               {callMode === "video" && (
                 <TouchableOpacity
                   style={[styles.callBtn, cameraOff && styles.callBtnActive]}
-                  onPress={() => setCameraOff((c) => !c)}
+                  onPress={toggleCamera}
                 >
                   <Text
                     style={[
@@ -816,14 +1042,7 @@ export default function App() {
                 </TouchableOpacity>
               )}
 
-              <TouchableOpacity
-                style={styles.callEndBtn}
-                onPress={() => {
-                  setCallPeer(null);
-                  setMuted(false);
-                  setCameraOff(false);
-                }}
-              >
+              <TouchableOpacity style={styles.callEndBtn} onPress={endCall}>
                 <Text style={styles.callEndText}>إنهاء</Text>
               </TouchableOpacity>
             </View>
@@ -1354,6 +1573,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#261e47",
   },
+  audioRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  audioPlayBtn: {
+    backgroundColor: "rgba(255,255,255,0.16)",
+    color: "#ffffff",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    fontSize: 11,
+    fontWeight: "800",
+  },
   msgText: {
     color: "#ffffff",
     fontSize: 14,
@@ -1506,7 +1739,8 @@ const styles = StyleSheet.create({
     borderColor: "#312463",
     alignItems: "center",
     justifyContent: "center",
-    padding: 16,
+    padding: 8,
+    overflow: "hidden",
   },
   videoStageText: {
     color: "#e9d5ff",
