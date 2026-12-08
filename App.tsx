@@ -24,7 +24,7 @@ export default function App() {
       <View style={{ marginTop: 10, marginBottom: 12, padding: 14, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.04)", borderWidth: 1, borderColor: "rgba(167, 139, 250, 0.25)" }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: "rgba(124, 58, 237, 0.18)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 }}>
-            <Text style={{ color: "#E9D5FF", fontSize: 11, fontWeight: "700" }}>👁 {(typeof profileViewsCount !== "undefined" ? profileViewsCount : 2)} مشاهدات للملف الشخصي</Text>
+            <Text style={{ color: "#E9D5FF", fontSize: 11, fontWeight: "700" }}>👁 {(2)} مشاهدات للملف الشخصي</Text>
           </View>
           <TouchableOpacity
             onPress={() => handleShareProfile((typeof username !== "undefined" ? username : ""), (typeof displayName !== "undefined" ? displayName : ""))}
@@ -40,19 +40,19 @@ export default function App() {
 
         <View style={{ flexDirection: "row", justifyContent: "space-around", paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "rgba(255,255,255,0.08)", marginBottom: 10 }}>
           <View style={{ alignItems: "center" }}>
-            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{Array.isArray(typeof posts !== "undefined" ? posts : null) ? posts.length : 0}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{0}</Text>
             <Text style={{ color: "#A1A1AA", fontSize: 11 }}>منشورات</Text>
           </View>
           <View style={{ alignItems: "center" }}>
-            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{typeof followersCount !== "undefined" ? followersCount : 2}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{2}</Text>
             <Text style={{ color: "#A1A1AA", fontSize: 11 }}>المتابعون</Text>
           </View>
           <View style={{ alignItems: "center" }}>
-            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{typeof followingCount !== "undefined" ? followingCount : 2}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{2}</Text>
             <Text style={{ color: "#A1A1AA", fontSize: 11 }}>متابعة</Text>
           </View>
           <View style={{ alignItems: "center" }}>
-            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{typeof likesCount !== "undefined" ? likesCount : 28}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "800" }}>{28}</Text>
             <Text style={{ color: "#A1A1AA", fontSize: 11 }}>الإعجابات</Text>
           </View>
         </View>
