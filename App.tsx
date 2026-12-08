@@ -58,6 +58,34 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
+  // KUSHA_FETCH_PROFILES_V2
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        if (typeof supabase === "undefined" || !supabase || typeof supabase.from !== "function") return;
+        const { data, error } = await supabase.from("profiles").select("email, username, full_name").limit(100);
+        if (!alive || error || !Array.isArray(data)) return;
+        setRemoteUsers(data.map((p: any, idx: number) => {
+          const uname = String(p?.username || "").replace(/^@/, "").trim();
+          const mail = String(p?.email || "").trim();
+          const title = String(p?.full_name || uname || mail || ("مستخدم " + (idx + 1))).trim();
+          const handleBase = uname || (mail.includes("@") ? mail.split("@")[0] : ("user" + (idx + 1)));
+          return {
+            id: mail || ("remote_" + idx),
+            name: title,
+            full_name: p?.full_name || "",
+            username: handleBase,
+            handle: "@" + handleBase,
+            email: mail,
+            followers: 0,
+            following: false
+          };
+        }));
+      } catch (_) {}
+    })();
+    return () => { alive = false; };
+  }, [bottomTab, friendSearchQuery]);
 
   
   const handleShareProfile = async (targetHandle?: string, targetName?: string) => {
