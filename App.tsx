@@ -20,6 +20,18 @@ export default function App() {
         <Text numberOfLines={1} style={{ color: "#C4B5FD", fontSize: 12, flex: 1 }}>
           {(typeof window !== "undefined" && window.location && window.location.origin ? window.location.origin : "https://kusha56.vercel.app") + "/?profile=" + encodeURIComponent((((typeof username !== "undefined" ? username : "") || "user") + "").replace(/^@/, "").trim() || "user")}
         </Text>
+      <View style={{ marginTop: 10, marginBottom: 4, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "rgba(124, 58, 237, 0.18)", borderWidth: 1, borderColor: "rgba(167, 139, 250, 0.4)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+        <Text numberOfLines={1} style={{ color: "#E9D5FF", fontSize: 12, flex: 1 }}>
+          {(typeof window !== "undefined" && window.location && window.location.origin ? window.location.origin : "https://kusha56.vercel.app") + "/?profile=" + encodeURIComponent((((typeof username !== "undefined" ? username : "") || "user") + "").replace(/^@/, "").trim() || "user")}
+        </Text>
+        <TouchableOpacity
+          onPress={() => handleShareProfile((typeof username !== "undefined" ? username : ""), (typeof displayName !== "undefined" ? displayName : ""))}
+          style={{ marginStart: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: "#7C3AED" }}
+        >
+          <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>↗ مشاركة</Text>
+        </TouchableOpacity>
+      </View>
+
         <TouchableOpacity
           onPress={() => handleShareProfile((typeof username !== "undefined" ? username : ""), (typeof displayName !== "undefined" ? displayName : ""))}
           style={{ marginStart: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: "#7C3AED" }}
