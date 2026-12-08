@@ -63,8 +63,8 @@ if (!s.includes("const [callRoomUrl, setCallRoomUrl]")) {
         setUserEmail(cleanEmail); setDisplayName(cleanEmail.split("@")[0]); setUsername(cleanEmail.split("@")[0]); setBottomTab("home");
         showMessage(`مرحباً بك في KUSHA56 (${cleanEmail})`);
       }
-    } catch (e: any) { showMessage(e?.message || "حدث خطأ أثناء تسجيل الدخول"); } finally { setLoading(false); }
-  };
+    } catch (e: any) { showMessage(e?.message || "حدث خطأ أثناء تسجيل الدخول"); }
+    } finally { setLoading(false); }
 
   const handleSignUp = async () => {
     const cleanEmail = email.trim();
