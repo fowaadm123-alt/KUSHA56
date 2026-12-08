@@ -312,7 +312,19 @@ export default function App() {
             {bottomTab === "home" && (
               <>
                 {liveRoomUrl && (
-                  
+                  <View style={styles.fullChatPage}>
+                    <View style={styles.chatHeader}>
+                      <Text style={styles.chatTitle}>KUSHA56 • 🔴 بث مباشر</Text>
+                      <TouchableOpacity style={styles.endCallBtn} onPress={() => setLiveRoomUrl(null)}>
+                        <Text style={styles.endCallText}>إنهاء</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {typeof document !== "undefined" ? React.createElement("iframe", {
+                      src: liveRoomUrl,
+                      allow: "camera; microphone; fullscreen; autoplay",
+                      style: { width: "100%", height: 240, border: 0, borderRadius: 8, marginTop: 6 }
+                    }) : null}
+                  </View>
                 )}
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث في KUSHA56..." placeholderTextColor="#71717a" value={searchQuery} onChangeText={setSearchQuery} />
                 <View style={styles.composerBox}>
