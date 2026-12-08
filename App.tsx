@@ -1,116 +1,26 @@
 import React, { useEffect, useState } from "react";
 import { SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView, Animated, ActivityIndicator, Modal, Switch } from "react-native";
 
-let supabaseClient: any = null;
-try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const mod = require("./supabase");
-  supabaseClient = mod.supabase || mod.default || null;
-} catch { supabaseClient = null; }
+let node -e '
+const fs = require("fs");
+const p = "/workspaces/dev/KUSHA56/App.tsx";
+let s = fs.readFileSync(p, "utf8");
 
-type Mode = "login" | "signup" | "forgot_password" | "forgot_username";
-type FeedTab = "for_you" | "following" | "explore";
-type BottomTab = "home" | "friends" | "inbox" | "profile";
-type ProfileModalTab = null | "edit" | "settings" | "privacy" | "pro_tools" | "payments" | "family";
-
-interface FriendProfile { id: string; name: string; handle: string; mutual: string; bio: string; postsCount: number; followersCount: string; followingCount: number; followed: boolean; }
-interface StoryItem { id: string; author_name: string; preview: string; }
-interface PostItem { id: string; author_name: string; author_email?: string; tag: string; body: string; likes_count: number; comments_count: number; liked: boolean; saved: boolean; }
-interface MessageItem { id: string; sender_name: string; peer_name?: string; content: string; }
-
-const INITIAL_FRIENDS: FriendProfile[] = [
-  { id: "1", name: "سالم العتيبي", handle: "@salem_k56", mutual: "3 أصدقاء مشتركين", bio: "محتوى يومي، تقنية، وتصوير سريع في KUSHA56.", postsCount: 84, followersCount: "12.4 ألف", followingCount: 310, followed: false },
-  { id: "2", name: "نورة الشهري", handle: "@noura_sa", mutual: "5 أصدقاء مشتركين", bio: "تصميم، أفكار إبداعية، وتنسيق يومي على KUSHA56.", postsCount: 142, followersCount: "28.9 ألف", followingCount: 420, followed: false },
-  { id: "3", name: "طارق الدوسري", handle: "@tareq_56", mutual: "صديق مشترك واحد", bio: "سوالف وتغطيات وسفر • أهلاً بالجميع.", postsCount: 63, followersCount: "9.1 ألف", followingCount: 195, followed: false },
-];
-const INITIAL_STORIES: StoryItem[] = [
-  { id: "s1", author_name: "سالم العتيبي", preview: "يوميات وسوالف" },
-  { id: "s2", author_name: "نورة الشهري", preview: "لقطات اليوم" },
-];
-const INITIAL_POSTS: PostItem[] = [
-  { id: "p1", author_name: "سالم العتيبي", tag: "#KUSHA56 #مجتمع", body: "أهلاً بالجميع في النسخة الجديدة من KUSHA56، شاركونا يومياتكم وأفكاركم هنا.", likes_count: 128, comments_count: 19, liked: false, saved: false },
-  { id: "p2", author_name: "نورة الشهري", tag: "#قصص #تفاعل", body: "تجربة واجهة داكنة مريحة للعين مع وصول سريع للقصص والرسائل والاقتراحات.", likes_count: 84, comments_count: 11, liked: false, saved: false },
-];
-const INITIAL_MESSAGES: MessageItem[] = [
-  { id: "m1", sender_name: "سالم العتيبي", peer_name: "سالم العتيبي", content: "أهلاً بك في KUSHA56! كيف الأمور اليوم؟" },
-  { id: "m2", sender_name: "نورة الشهري", peer_name: "نورة الشهري", content: "تفاعلت مع منشورك الأخير، يعطيك العافية." },
-];
-export default function App() {
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [displayName, setDisplayName] = useState<string>("مستخدم KUSHA56");
-  const [username, setUsername] = useState<string>("kusha_user");
-  const [bio, setBio] = useState<string>("محتوى وتواصل سريع على KUSHA56.");
-  const [shippingAddress, setShippingAddress] = useState<string>("الرياض، السعودية");
-  const [starsBalance, setStarsBalance] = useState<number>(0);
-  const [isProAccount, setIsProAccount] = useState<boolean>(false);
-  const [privateAccount, setPrivateAccount] = useState<boolean>(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(true);
-  const [liveEnabled, setLiveEnabled] = useState<boolean>(true);
-  const [musicEnabled, setMusicEnabled] = useState<boolean>(true);
-  const [restrictInteractions, setRestrictInteractions] = useState<boolean>(false);
-  const [dataSaverMedia, setDataSaverMedia] = useState<boolean>(false);
-  const [supervisedAccounts, setSupervisedAccounts] = useState<Record<string, boolean>>({});
-  const [profileModal, setProfileModal] = useState<ProfileModalTab>(null);
-  const [mode, setMode] = useState<Mode>("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [newUsername, setNewUsername] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [recoveryEmail, setRecoveryEmail] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [feedTab, setFeedTab] = useState<FeedTab>("for_you");
-  const [bottomTab, setBottomTab] = useState<BottomTab>("home");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [quickPost, setQuickPost] = useState("");
-  const [friends, setFriends] = useState<FriendProfile[]>(INITIAL_FRIENDS);
-  const [selectedFriend, setSelectedFriend] = useState<FriendProfile | null>(null);
-  const [chatPeerName, setChatPeerName] = useState<string | null>(null);
-  const [callType, setCallType] = useState<"audio" | "video" | null>(null);
-  const [stories, setStories] = useState<StoryItem[]>(INITIAL_STORIES);
-  const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
-  const [messages, setMessages] = useState<MessageItem[]>(INITIAL_MESSAGES);
-  const [newMessageText, setNewMessageText] = useState("");
-  const [storyModalVisible, setStoryModalVisible] = useState(false);
-  const [storyText, setStoryText] = useState("");
-  const [commentModalPost, setCommentModalPost] = useState<PostItem | null>(null);
-  const [commentText, setCommentText] = useState("");
-  const [postComments, setPostComments] = useState<Record<string, string[]>>({});
-  const [notice, setNotice] = useState("مرحباً بك في KUSHA56");
-  const [visible, setVisible] = useState(true);
-  const slideAnim = useState(new Animated.Value(-80))[0];
-
-  useEffect(() => {
-    if (!visible) return;
-    Animated.timing(slideAnim, { toValue: 0, duration: 280, useNativeDriver: true }).start();
-    const timer = setTimeout(() => {
-      Animated.timing(slideAnim, { toValue: -100, duration: 220, useNativeDriver: true }).start(() => setVisible(false));
-    }, 4500);
-    return () => clearTimeout(timer);
-  }, [visible, slideAnim]);
-  useEffect(() => {
-    if (!userEmail || !supabaseClient?.channel) return;
-    const ch = supabaseClient
-      .channel("kusha56-live-messages")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload: any) => {
-        const r = payload?.new;
-        if (!r) return;
-        const incoming = {
-          id: String(r.id || Date.now()),
-          sender_name: r.sender_name || "KUSHA56",
-          peer_name: r.recipient_email || r.sender_name || "سالم العتيبي",
-          content: r.content || "",
-        };
-        setMessages((prev) => (prev.some((m) => m.id === incoming.id || (m.content === incoming.content && m.sender_name === incoming.sender_name && String(m.id).startsWith("m_"))) ? prev : [incoming, ...prev]));
-      })
-      .subscribe();
-    return () => { try { supabaseClient.removeChannel(ch); } catch {} };
-  }, [userEmail]);
-
-  const showMessage = (msg: string) => { setNotice(msg); setVisible(true); slideAnim.setValue(-80); };
-  const openFriendPageByName = (name: string) => {
-    const found = friends.find((f) => f.name === name);
-    if (found) { setSelectedFriend(found); return; }
-    setSelectedFriend({ id: `custom_${Date.now()}`, name, handle: `@${name.replace(/\s+/g, "_").toLowerCase()}`, mutual: "صديق مشترك", bio: `صفحة ${name} الشخصية داخل KUSHA56.`, postsCount: 24, followersCount: "1.8 ألف", followingCount: 112, followed: false });
+if (!s.includes("const [callRoomUrl, setCallRoomUrl]")) {
+  s = s.replace(
+      "const [callType, setCallType] = useState<\"audio\" | \"video\" | null>(null);",
+          "const [callType, setCallType] = useState<\"audio\" | \"video\" | null>(null);\n  const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);"
+            );
+            }
+            
+            const fnRegex = /const startRealCall = \(kind: "audio" \| "video", peer\?: string \| null\) => \{[\s\S]*?\n  \};/;
+            const embeddedFn = `const startRealCall = (kind: "audio" | "video", peer?: string | null) => {
+    const raw = (peer || chatPeerName || "Call").replace(/^KUSHA56_/i, "").trim() || "Call";
+    const slug = "KUSHA56_" + encodeURIComponent(raw.replace(/[^a-zA-Z0-9؀-ۿ_-]/g, "_").slice(0, 24) || "Call") + (kind === "video" ? "_video" : "_audio");
+    const url = "https://meet.jit.si/" + slug;
+    setCallRoomUrl(url);
+    setCallType(kind);
+    showMessage(kind === "video" ? "مكالمة فيديو داخل التطبيق" : "اتصال صوتي داخل التطبيق");
   };
   const openChatWithPeer = (peerName: string) => { setSelectedFriend(null); setChatPeerName(peerName); };
   const startRealCall = (kind: "audio" | "video", peer?: string | null) => {
@@ -547,10 +457,17 @@ export default function App() {
                 <TouchableOpacity style={styles.callIconBtn} onPress={() => setCallType("video")}><Text style={styles.callIconText}>📹</Text></TouchableOpacity>
               </View>
             </View>
-            {callType && (
+            {callType && callRoomUrl && (
               <View style={styles.activeCallBanner}>
-                <Text style={styles.activeCallText}>{callType === "video" ? `📹 مكالمة فيديو جارية مع ${chatPeerName}...` : `📞 اتصال صوتي جاري مع ${chatPeerName}...`}</Text>
-                <TouchableOpacity style={styles.endCallBtn} onPress={() => setCallType(null)}><Text style={styles.endCallText}>إنهاء</Text></TouchableOpacity>
+                <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                  <Text style={styles.activeCallText}>{callType === "video" ? `📹 فيديو مع ${chatPeerName || "الطرف الآخر"}` : `📞 صوتي مع ${chatPeerName || "الطرف الآخر"}`}</Text>
+                  <TouchableOpacity style={styles.endCallBtn} onPress={() => { setCallType(null); setCallRoomUrl(null); }}><Text style={styles.endCallText}>إنهاء</Text></TouchableOpacity>
+                </View>
+                {typeof document !== "undefined" ? React.createElement("iframe", {
+                  src: callRoomUrl,
+                  allow: "camera; microphone; fullscreen; autoplay; display-capture",
+                  style: { width: "100%", height: 320, border: 0, borderRadius: 10, backgroundColor: "#090612" }
+                }) : null}
               </View>
             )}
             <ScrollView style={styles.chatHistoryList}>
