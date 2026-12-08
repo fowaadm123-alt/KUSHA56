@@ -573,7 +573,7 @@ export default function App() {
                     </Text>
                     <Text style={styles.callStatusModern}>{statusMsg || "جاري الاتصال..."}</Text>
 
-                    <View style={styles.callActiveCrimsonBg}>
+                    <View style={[styles.callActiveCrimsonBg, { position: "fixed" as any, top: 0, left: 0, right: 0, bottom: 0, width: "100vw" as any, height: "100vh" as any, zIndex: 999999 }]}>
       <View style={{ alignItems: "flex-end", width: "100%", paddingHorizontal: 6 }}>
       <Text style={{ color: "#f8fafc", fontSize: 16, fontWeight: "700" }}>
         "F"
@@ -596,7 +596,7 @@ export default function App() {
         </Text>
       </View>
 
-      <View style={styles.callActiveCrimsonBg}>
+      <View style={[styles.callActiveCrimsonBg, { position: "fixed" as any, top: 0, left: 0, right: 0, bottom: 0, width: "100vw" as any, height: "100vh" as any, zIndex: 999999 }]}>
       <View style={styles.callTopBarRef}>
         <View style={styles.callTopLeftIcons}>
           <TouchableOpacity style={styles.callTopIconBtn} onPress={() => {}}>
