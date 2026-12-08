@@ -78,7 +78,7 @@ export default function App() {
     const timer = setInterval(loadRemoteUsers, 5000);
     return () => { active = false; clearInterval(timer); };
   }, []);
-  const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
+  
   const [quickPost, setQuickPost] = useState("");
 
   const [friends, setFriends] = useState([
