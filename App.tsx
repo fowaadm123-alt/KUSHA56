@@ -72,6 +72,22 @@ export default function App() {
   };
 
   useEffect(() => {
+    try {
+      if (supabase?.auth?.getSession) {
+        supabase.auth.getSession().then(({ data }: any) => {
+          const em = data?.session?.user?.email;
+          if (em) {
+            setUserEmail(em);
+            setDisplayName(em.split("@")[0]);
+            setUsername(em.split("@")[0]);
+            loadSupabaseData(em);
+          }
+        }).catch(() => {});
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
     if (!visible) return;
     const t = setTimeout(() => setVisible(false), 3000);
     return () => clearTimeout(t);
@@ -165,11 +181,16 @@ export default function App() {
     } catch (e: any) { showMessage(e?.message || "حدث خطأ أثناء التأكيد"); } finally { setLoading(false); }
   };
 
-  const toggleFollow = (targetName: string) => {
+  const toggleFollow = async (targetName: string) => {
     let nextState = false;
     setFriends((prev) => prev.map((item) => item.name !== targetName ? item : (nextState = !item.followed, { ...item, followed: nextState })));
     if (selectedFriend?.name === targetName) setSelectedFriend((prev: any) => prev ? { ...prev, followed: !prev.followed } : null);
     showMessage(nextState ? `تمت متابعة ${targetName}` : `تم إلغاء متابعة ${targetName}`);
+    try {
+      if (supabase?.from && userEmail && nextState) {
+        await supabase.from("follows").upsert({ follower_email: userEmail, target_name: targetName });
+      }
+    } catch {}
   };
 
   const toggleLike = (id: string) => setPosts((prev) => prev.map((p) => p.id !== id ? p : { ...p, liked: !p.liked, likes_count: !p.liked ? p.likes_count + 1 : Math.max(0, p.likes_count - 1) }));
