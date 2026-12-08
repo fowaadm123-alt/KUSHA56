@@ -762,7 +762,7 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 24,
     paddingHorizontal: 18,
-    zIndex: 99999,
+    zIndex: 999999,
   },
   callTopBarRef: {
     flexDirection: "row",
