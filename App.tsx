@@ -506,7 +506,7 @@ export default function App() {
                 </View>
                 <TouchableOpacity
                   style={styles.actionPill}
-                  onPress={() => {}}
+                  onPress={() => { const em = String(item?.email || item?.username || ""); if (em) { setPeerEmail(em); } setPeerName(String(item?.full_name || item?.username || em || "مستخدم")); setTab("chats"); }}
                 >
                   <Text style={styles.actionPillText}>مراسلة</Text>
                 </TouchableOpacity>
