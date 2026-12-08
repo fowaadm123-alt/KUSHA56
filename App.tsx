@@ -57,6 +57,57 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<"home" | "friends" | "inbox" | "profile">("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
+  // KUSHA_WHATSAPP_HYBRID_SEARCH
+  const [liveProfiles, setLiveProfiles] = useState<any[]>([]);
+  const [searchFilterTab, setSearchFilterTab] = useState<"all" | "friends" | "unread">("all");
+  const [searchStatusMsg, setSearchStatusMsg] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    const rawQ = String(friendSearchQuery || "").trim().replace(/^@/, "");
+    (async () => {
+      try {
+        if (!supabase || typeof supabase.from !== "function") return;
+        let req = supabase.from("profiles").select("email, username, full_name").limit(50);
+        if (rawQ) {
+          req = supabase
+            .from("profiles")
+            .select("email, username, full_name")
+            .or(`email.ilike.%${rawQ}%,username.ilike.%${rawQ}%,full_name.ilike.%${rawQ}%`)
+            .limit(50);
+        }
+        const { data, error } = await req;
+        if (!active) return;
+        if (error) {
+          setSearchStatusMsg("تعذر جلب الحسابات: " + (error.message || ""));
+          return;
+        }
+        const rows = Array.isArray(data) ? data : [];
+        const mapped = rows.map((p: any, idx: number) => {
+          const uname = String(p?.username || "").replace(/^@/, "").trim();
+          const mail = String(p?.email || "").trim();
+          const base = uname || (mail.includes("@") ? mail.split("@")[0] : ("user_" + idx));
+          const title = String(p?.full_name || base || mail || "مستخدم").trim();
+          return {
+            id: mail || ("prof_" + idx),
+            name: title,
+            full_name: p?.full_name || "",
+            username: base,
+            handle: "@" + base,
+            email: mail,
+            mutual: mail || ("@" + base),
+            followers: 0,
+            following: false,
+            unread: 0
+          };
+        });
+        setLiveProfiles(mapped);
+        if (typeof setRemoteUsers === "function") setRemoteUsers(mapped);
+        setSearchStatusMsg(rawQ ? ("النتائج المطابقة: " + mapped.length) : ("الحسابات المتاحة: " + mapped.length));
+      } catch (_) {}
+    })();
+    return () => { active = false; };
+  }, [bottomTab, friendSearchQuery]);
   // KUSHA_ONSCREEN_DIAG
   const [searchDiagText, setSearchDiagText] = useState<string>("جاري فحص قاعدة البيانات...");
   useEffect(() => {
@@ -651,7 +702,7 @@ export default function App() {
               <View style={styles.panelCard}>
                 <Text style={styles.panelTitle}>الأصدقاء والناشرون</Text>
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={(txt: string) => { if (typeof setFriendSearchQuery === "function") setFriendSearchQuery(txt); try { kushaSyncProfilesToRemoteUsers(); } catch (_) {} }} />
-                {[...friends, ...remoteUsers].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => {
+                {[...friends, ...remoteUsers, ...liveProfiles].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => {
       const q = String(friendSearchQuery || "").trim().toLowerCase().replace(/^@/, "");
       const meName = String((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")).trim().toLowerCase();
       const meUser = String((typeof username !== "undefined" ? username : "")).replace(/^@/, "").trim().toLowerCase();
@@ -660,6 +711,7 @@ export default function App() {
       const fHandle = String((f as any)?.handle || fUser || "").replace(/^@/, "").trim().toLowerCase();
       const fEmail = String((f as any)?.email || "").trim().toLowerCase();
       if ((meName && fName === meName) || (meUser && (fUser === meUser || fHandle === meUser))) return false;
+      if (searchFilterTab === "unread" && !(Number((f as any)?.unread || 0) > 0)) return false;
       if (!q) return true;
       return fName.includes(q) || fUser.includes(q) || fHandle.includes(q) || fEmail.includes(q);
     }).map((item) => (
