@@ -80,18 +80,21 @@ export default function App() {
   };
 
 
+  
   useEffect(() => {
     try {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams(window.location.search || "");
       const targetDm = (params.get("dm") || params.get("profile") || "").replace(/^@/, "").trim();
       if (targetDm) {
+        if (typeof setFriendSearchQuery === "function") setFriendSearchQuery(targetDm);
+        if (typeof openChatWithPeer === "function") openChatWithPeer(targetDm);
         if (typeof setChatPeerName === "function") setChatPeerName(targetDm);
-        if (typeof setBottomTab === "function") setBottomTab("inbox");
-        if (typeof showToast === "function") showToast("تم فتح نافذة التواصل مع @" + targetDm);
+        if (typeof setBottomTab === "function") setBottomTab("friends");
       }
     } catch (_) {}
   }, []);
+
 
   useEffect(() => {
     const autoSaveProfileToSupabase = async () => {
