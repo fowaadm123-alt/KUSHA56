@@ -34,6 +34,31 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
   const [remoteUsers, setRemoteUsers] = useState<any[]>([]);
+  useEffect(() => {
+    const autoSaveProfileToSupabase = async () => {
+      try {
+        const rawEmail = ((typeof userEmail !== "undefined" ? userEmail : "") || "").trim().toLowerCase();
+        const rawName = (((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")) || "").trim();
+        const rawUser = ((typeof username !== "undefined" ? username : "") || rawName).replace(/^@/, "").trim();
+        if (!rawName && !rawEmail && !rawUser) return;
+        const cleanHandle = "@" + (rawUser || rawName.replace(/\s+/g, "_") || "user");
+        await supabase.from("profiles").upsert({
+          id: rawEmail || cleanHandle,
+          name: rawName || rawUser || "مستخدم",
+          username: rawUser || rawName,
+          handle: cleanHandle,
+          email: rawEmail || null,
+          bio: (typeof bio !== "undefined" ? bio : "") || ""
+        }, { onConflict: "id" });
+      } catch (_) {}
+    };
+    autoSaveProfileToSupabase();
+  }, [
+    typeof displayName !== "undefined" ? displayName : "",
+    typeof username !== "undefined" ? username : "",
+    typeof userEmail !== "undefined" ? userEmail : "",
+    typeof bio !== "undefined" ? bio : ""
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -409,7 +434,17 @@ export default function App() {
               <View style={styles.panelCard}>
                 <Text style={styles.panelTitle}>الأصدقاء والناشرون</Text>
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={setFriendSearchQuery} />
-                {[...friends, ...remoteUsers].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => !friendSearchQuery.trim() || f.name.toLowerCase().includes(friendSearchQuery.trim().toLowerCase()) || f.handle.toLowerCase().includes(friendSearchQuery.trim().toLowerCase())).map((item) => (
+                {[...friends, ...remoteUsers].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => {
+      const q = (friendSearchQuery || "").trim().toLowerCase();
+      const meName = (((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")) || "").trim().toLowerCase();
+      const meHandle = ((typeof username !== "undefined" ? username : "") || "").replace(/^@/, "").trim().toLowerCase();
+      const fName = (f.name || "").toLowerCase();
+      const fHandle = (f.handle || "").replace(/^@/, "").toLowerCase();
+      const isSelf = (meName && fName === meName) || (meHandle && fHandle === meHandle);
+      if (isSelf) return false;
+      if (!q) return true;
+      return fName.includes(q) || fHandle.includes(q);
+    })).map((item) => (
                   <View key={item.id} style={styles.friendRow}>
                     <TouchableOpacity onPress={() => setSelectedFriend(item)}>
                       <Text style={styles.suggestionName}>{item.name}</Text>
