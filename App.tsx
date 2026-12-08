@@ -531,15 +531,17 @@ export default function App() {
                 <Text style={styles.panelTitle}>الأصدقاء والناشرون</Text>
                 <TextInput style={styles.searchInput} placeholder="🔍 ابحث عن صديق أو ناشر..." placeholderTextColor="#71717a" value={friendSearchQuery} onChangeText={setFriendSearchQuery} />
                 {[...friends, ...remoteUsers].filter((f, i, arr) => arr.findIndex(x => (x.handle || x.name) === (f.handle || f.name)) === i).filter((f) => {
-      const q = (friendSearchQuery || "").trim().toLowerCase();
-      const meName = (((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")) || "").trim().toLowerCase();
-      const meHandle = ((typeof username !== "undefined" ? username : "") || "").replace(/^@/, "").trim().toLowerCase();
-      const fName = (f.name || "").toLowerCase();
-      const fHandle = (f.handle || "").replace(/^@/, "").toLowerCase();
-      const isSelf = (meName && fName === meName) || (meHandle && fHandle === meHandle);
-      if (isSelf) return false;
-      if (!q) return true;
-      return fName.includes(q) || fHandle.includes(q);
+      const q = (friendSearchQuery || "").trim().toLowerCase().replace(/^@/, "");
+    const meName = (((typeof displayName !== "undefined" ? displayName : "") || (typeof username !== "undefined" ? username : "")) || "").trim().toLowerCase();
+    const meHandle = (((typeof username !== "undefined" ? username : "") || "")).replace(/^@/, "").trim().toLowerCase();
+    const fName = String((f as any)?.name || (f as any)?.full_name || "").toLowerCase();
+    const fUser = String((f as any)?.username || "").replace(/^@/, "").toLowerCase();
+    const fEmail = String((f as any)?.email || "").toLowerCase();
+    const fHandle = String((f as any)?.handle || fUser || "").replace(/^@/, "").toLowerCase();
+    const isSelf = (meName && fName === meName) || (meHandle && fHandle === meHandle);
+    if (isSelf) return false;
+    if (!q) return true;
+    return fName.includes(q) || fHandle.includes(q) || fUser.includes(q) || fEmail.includes(q);
     }).map((item) => (
                   <View key={item.id} style={styles.friendRow}>
                     <TouchableOpacity onPress={() => setSelectedFriend(item)}>
