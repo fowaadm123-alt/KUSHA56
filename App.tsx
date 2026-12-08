@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView, Animated, ActivityIndicator, Modal, Switch } from "react-native";
 
-let node -e '
 const fs = require("fs");
 const p = "/workspaces/dev/KUSHA56/App.tsx";
 let s = fs.readFileSync(p, "utf8");
