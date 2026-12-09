@@ -17,8 +17,8 @@
       "destination": "/icon-512.png"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/((?!.*\\..*).*)",
+      "destination": "/"
     }
   ],
   "headers": [

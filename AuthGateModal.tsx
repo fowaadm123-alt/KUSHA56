@@ -135,7 +135,7 @@ export function AuthGateModal({
         email: cleanEmail,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: redirectUrl,
+          emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/` : undefined,
           data: {
             display_name: cleanName,
             handle: cleanHandle,
