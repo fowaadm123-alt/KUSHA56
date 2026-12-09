@@ -32,6 +32,7 @@ import { MyProfileView } from "./MyProfileView";
 import { StoryViewerModal } from "./StoryViewerModal";
 import { CommentsModal } from "./CommentsModal";
 import { AuthGateModal } from "./AuthGateModal";
+import { InstallAppBanner } from "./InstallAppBanner";
 
 export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(true);
@@ -492,6 +493,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.screen}>
+      <InstallAppBanner />
       {!openThread && (
         <View style={styles.topHeader}>
           <View style={styles.leftHeaderGroup}>

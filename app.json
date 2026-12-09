@@ -19,12 +19,14 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png",
-      "name": "KUSHA56",
-      "shortName": "KUSHA56",
+      "favicon": "./public/icon.svg",
+      "name": "TANRA",
+      "shortName": "TANRA",
       "display": "standalone",
-      "backgroundColor": "#090612",
-      "themeColor": "#090612"
+      "backgroundColor": "#090714",
+      "themeColor": "#4f46e5",
+      "bundler": "metro",
+      "output": "single"
     }
   }
 }
