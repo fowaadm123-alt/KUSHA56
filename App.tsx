@@ -31,8 +31,10 @@ import { CallOverlayView } from "./CallOverlayView";
 import { MyProfileView } from "./MyProfileView";
 import { StoryViewerModal } from "./StoryViewerModal";
 import { CommentsModal } from "./CommentsModal";
+import { AuthGateModal } from "./AuthGateModal";
 
 export default function App() {
+  const [authModalOpen, setAuthModalOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [friendQuery, setFriendQuery] = useState("");
@@ -496,8 +498,8 @@ export default function App() {
               <Text style={styles.bellIcon}>🔔</Text>
               <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.bellBtn} onPress={() => { setSelectedFriendId(null); setActiveTab("search"); }}>
-              <Text style={styles.bellIcon}>👥</Text>
+            <TouchableOpacity style={styles.bellBtn} onPress={() => setAuthModalOpen(true)}>
+              <Text style={styles.bellIcon}>🔐</Text>
             </TouchableOpacity>
           </View>
 
@@ -802,6 +804,26 @@ export default function App() {
           currentUserName={myName}
           onClose={() => setCommentsPostId(null)}
           onAddComment={handleAddComment}
+        />
+      )}
+
+      {authModalOpen && (
+        <AuthGateModal
+          initialName={myName}
+          initialHandle={myHandle}
+          onCompleteAuth={({ displayName, handle }) => {
+            const clean = sanitizeNameOnly(displayName);
+            setMyName(clean);
+            setMyHandle(handle);
+            setAuthModalOpen(false);
+            upsertRemoteProfile({
+              displayName: clean,
+              handle,
+              bio: myBio,
+              avatarUrl: myAvatarUrl,
+            });
+          }}
+          onContinueAsGuest={() => setAuthModalOpen(false)}
         />
       )}
 
