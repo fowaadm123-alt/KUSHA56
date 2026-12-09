@@ -26,36 +26,53 @@ export function AuthGateModal({
 }: Props) {
   const [authTab, setAuthTab] = useState<"email" | "quick">("email");
   const [email, setEmail] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
   const [displayName, setDisplayName] = useState(initialName || "");
   const [handle, setHandle] = useState(initialHandle || "@user");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const finalizeWithSessionUser = (session: any) => {
+    if (!session?.user) return false;
+    const metaName =
+      session.user.user_metadata?.display_name ||
+      displayName.trim() ||
+      initialName ||
+      "مستخدم مؤكد";
+    const metaHandle =
+      session.user.user_metadata?.handle ||
+      handle.trim() ||
+      initialHandle ||
+      "@user";
+    const normalizedHandle = String(metaHandle).startsWith("@")
+      ? String(metaHandle)
+      : `@${String(metaHandle)}`;
+    setSuccessMsg("تم تأكيد البريد الإلكتروني وتسجيل الدخول بنجاح.");
+    onCompleteAuth({
+      displayName: String(metaName),
+      handle: normalizedHandle,
+    });
+    return true;
+  };
+
   useEffect(() => {
     const authClient = (supabase as any)?.auth;
-    if (!authClient || typeof authClient.onAuthStateChange !== "function") return;
+    if (!authClient) return;
 
+    if (typeof authClient.getSession === "function") {
+      authClient
+        .getSession()
+        .then(({ data }: any) => {
+          if (data?.session) finalizeWithSessionUser(data.session);
+        })
+        .catch(() => {});
+    }
+
+    if (typeof authClient.onAuthStateChange !== "function") return;
     const { data } = authClient.onAuthStateChange((_event: string, session: any) => {
       if (session?.user) {
-        const metaName =
-          session.user.user_metadata?.display_name ||
-          displayName.trim() ||
-          initialName ||
-          "مستخدم مؤكد";
-        const metaHandle =
-          session.user.user_metadata?.handle ||
-          handle.trim() ||
-          initialHandle ||
-          "@user";
-        const normalizedHandle = metaHandle.startsWith("@") ? metaHandle : `@${metaHandle}`;
-        setSuccessMsg("تم تأكيد البريد الإلكتروني وتسجيل الدخول بنجاح.");
-        onCompleteAuth({
-          displayName: String(metaName),
-          handle: String(normalizedHandle),
-        });
+        finalizeWithSessionUser(session);
       }
     });
 
@@ -66,14 +83,34 @@ export function AuthGateModal({
     };
   }, [displayName, handle, initialName, initialHandle, onCompleteAuth]);
 
-  const handleSendEmailVerification = async () => {
+  const handleCheckConfirmedSession = async () => {
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const authClient = (supabase as any)?.auth;
+      const { data } = await authClient.getSession();
+      if (data?.session?.user) {
+        finalizeWithSessionUser(data.session);
+      } else {
+        setErrorMsg(
+          "لم يتم رصد التأكيد بعد. افتح رسالة الإيميل واضغط على رابط التأكيد ثم عد إلى هنا."
+        );
+      }
+    } catch {
+      setErrorMsg("تعذر التحقق من الجلسة حالياً.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendEmailLink = async () => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = displayName.trim() || initialName || "مستخدم";
     const rawHandle = handle.trim().replace(/^@+/, "") || "user";
     const cleanHandle = `@${rawHandle}`;
 
     if (!cleanEmail || !cleanEmail.includes("@")) {
-      setErrorMsg("يرجى إدخال بريد إلكتروني صحيح لإرسال رمز/رابط التأكيد.");
+      setErrorMsg("يرجى إدخال بريد إلكتروني صحيح لإرسال رسالة التأكيد.");
       return;
     }
 
@@ -112,60 +149,12 @@ export function AuthGateModal({
         return;
       }
 
-      setCodeSent(true);
+      setLinkSent(true);
       setSuccessMsg(
-        "تم إرسال رابط/رمز التأكيد إلى بريدك الإلكتروني. أدخل الرمز هنا أو افتح الرابط المرسل."
+        "تم إرسال رسالة التأكيد إلى بريدك الإلكتروني. افتح الإيميل واضغط على رابط التأكيد لتفعيل دخولك تلقائياً."
       );
     } catch {
       setErrorMsg("حدث خطأ أثناء الاتصال بخدمة التحقق عبر البريد.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyOtpCode = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanToken = otpCode.trim();
-    const cleanName = displayName.trim() || initialName || "مستخدم";
-    const rawHandle = handle.trim().replace(/^@+/, "") || "user";
-    const cleanHandle = `@${rawHandle}`;
-
-    if (!cleanEmail || !cleanToken) {
-      setErrorMsg("يرجى إدخال البريد الإلكتروني ورمز التحقق المكوّن من الأرقام المرسلة.");
-      return;
-    }
-
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    setLoading(true);
-
-    try {
-      const authClient = (supabase as any)?.auth;
-      if (!authClient || typeof authClient.verifyOtp !== "function") {
-        setErrorMsg("تعذر التحقق من الرمز في البيئة الحالية.");
-        setLoading(false);
-        return;
-      }
-
-      const { data, error } = await authClient.verifyOtp({
-        email: cleanEmail,
-        token: cleanToken,
-        type: "email",
-      });
-
-      if (error || !data?.session) {
-        setErrorMsg(error?.message || "رمز التحقق غير صحيح أو منتهي الصلاحية.");
-        setLoading(false);
-        return;
-      }
-
-      setSuccessMsg("تم تأكيد تسجيل الدخول بنجاح.");
-      onCompleteAuth({
-        displayName: cleanName,
-        handle: cleanHandle,
-      });
-    } catch {
-      setErrorMsg("تعذر إتمام التحقق من الرمز.");
     } finally {
       setLoading(false);
     }
@@ -200,7 +189,7 @@ export function AuthGateModal({
               style={styles.iconBtn}
               onPress={() =>
                 setSuccessMsg(
-                  "أدخل بريدك الإلكتروني لإرسال رابط أو رمز التحقق الحقيقي، ثم أكّده لتفعيل حسابك."
+                  "أدخل بريدك الإلكتروني واضغط إرسال، ثم افتح الرابط المرسل في بريدك لتأكيد الدخول مباشرة."
                 )
               }
             >
@@ -210,7 +199,7 @@ export function AuthGateModal({
 
           <Text style={styles.title}>بوابة تسجيل الدخول</Text>
           <Text style={styles.subtitle}>
-            أكّد دخولك عبر البريد الإلكتروني لتفعيل ملفك الشخصي، النشر، التعليقات، الرسائل، والاتصال.
+            أكّد دخولك عبر رسالة البريد الإلكتروني لتفعيل ملفك الشخصي، النشر، التعليقات، الرسائل، والاتصال.
           </Text>
 
           <View style={styles.segmentRow}>
@@ -282,7 +271,7 @@ export function AuthGateModal({
           {authTab === "email" ? (
             <>
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>البريد الإلكتروني للتأكيد</Text>
+                <Text style={styles.label}>البريد الإلكتروني</Text>
                 <TextInput
                   style={styles.input}
                   value={email}
@@ -300,33 +289,26 @@ export function AuthGateModal({
 
               <TouchableOpacity
                 style={styles.primaryBtn}
-                onPress={handleSendEmailVerification}
+                onPress={handleSendEmailLink}
                 disabled={loading}
               >
                 <Text style={styles.primaryBtnText}>
-                  {loading ? "جاري الإرسال..." : "إرسال رابط / رمز تأكيد الإيميل"}
+                  {loading ? "جاري الإرسال..." : "إرسال رسالة تأكيد الإيميل"}
                 </Text>
               </TouchableOpacity>
 
-              {codeSent && (
-                <View style={styles.otpBox}>
-                  <Text style={styles.label}>رمز التحقق المرسل إلى الإيميل</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={otpCode}
-                    onChangeText={setOtpCode}
-                    placeholder="أدخل رمز التحقق"
-                    placeholderTextColor="#94a3b8"
-                    textAlign="right"
-                    keyboardType="number-pad"
-                  />
+              {linkSent && (
+                <View style={styles.confirmBox}>
+                  <Text style={styles.confirmHint}>
+                    بعد فتح رسالة الإيميل والضغط على رابط التأكيد، سيتم تفعيل حسابك تلقائياً أو اضغط هنا للمتابعة:
+                  </Text>
                   <TouchableOpacity
-                    style={styles.verifyBtn}
-                    onPress={handleVerifyOtpCode}
+                    style={styles.checkBtn}
+                    onPress={handleCheckConfirmedSession}
                     disabled={loading}
                   >
                     <Text style={styles.primaryBtnText}>
-                      {loading ? "جاري التحقق..." : "تأكيد الرمز وتسجيل الدخول"}
+                      {loading ? "جاري التحقق..." : "تأكيد الدخول والمتابعة"}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -446,7 +428,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 14,
   },
-  otpBox: {
+  confirmBox: {
     backgroundColor: "#16102c",
     borderRadius: 16,
     borderWidth: 1,
@@ -454,18 +436,24 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
+  confirmHint: {
+    color: "#cbd5e1",
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "right",
+  },
+  checkBtn: {
+    backgroundColor: "#059669",
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
   primaryBtn: {
     backgroundColor: "#7c3aed",
     borderRadius: 16,
     paddingVertical: 13,
     alignItems: "center",
     marginTop: 2,
-  },
-  verifyBtn: {
-    backgroundColor: "#4f46e5",
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: "center",
   },
   primaryBtnText: { color: "#ffffff", fontSize: 14, fontWeight: "800" },
   guestBtn: {
