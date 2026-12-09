@@ -10,6 +10,7 @@ import {
 type Props = {
   initialName: string;
   initialHandle: string;
+  onClose?: () => void;
   onCompleteAuth: (payload: { displayName: string; handle: string }) => void;
   onContinueAsGuest: () => void;
 };

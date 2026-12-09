@@ -261,6 +261,7 @@ export default function App() {
       if (!Ctx) return;
       if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
       const ctx = audioCtxRef.current;
+      if (!ctx) return;
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
       const startAt = ctx.currentTime + delaySec;
       const osc = ctx.createOscillator();
@@ -811,6 +812,7 @@ export default function App() {
         <AuthGateModal
           initialName={myName}
           initialHandle={myHandle}
+          onClose={() => setAuthModalOpen(false)}
           onCompleteAuth={({ displayName, handle }) => {
             const clean = sanitizeNameOnly(displayName);
             setMyName(clean);
