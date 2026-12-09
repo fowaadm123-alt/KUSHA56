@@ -7,25 +7,50 @@ import {
   TouchableOpacity,
   ScrollView,
   FlatList,
+  Image,
   StyleSheet,
   Platform,
 } from "react-native";
 import { CallMode, ChatMsg, ChatThread, FilterKey, FriendProfile, PostItem, TabKey } from "./types";
 import { INITIAL_FRIENDS, INITIAL_POSTS, INITIAL_THREADS, STORIES, sanitizeNameOnly } from "./socialData";
+import {
+  createRemoteComment,
+  createRemoteMessage,
+  createRemotePost,
+  fetchRemoteMessages,
+  fetchRemotePosts,
+  fetchRemoteProfiles,
+  isSupabaseReady,
+  markMessageDeletedForEveryone,
+  upsertRemoteProfile,
+} from "./supabaseSync";
+import { supabase } from "./supabase";
 import { FriendProfileView } from "./FriendProfileView";
 import { ChatRoomView } from "./ChatRoomView";
 import { CallOverlayView } from "./CallOverlayView";
+import { MyProfileView } from "./MyProfileView";
+import { StoryViewerModal } from "./StoryViewerModal";
+import { CommentsModal } from "./CommentsModal";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [friendQuery, setFriendQuery] = useState("");
+  const [onlyNewUsers, setOnlyNewUsers] = useState(false);
   const [friends, setFriends] = useState<FriendProfile[]>(INITIAL_FRIENDS);
-  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({ f1: true, f2: true });
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [draftPost, setDraftPost] = useState("");
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
   const [ringEnabled, setRingEnabled] = useState(true);
+
+  const [storyViewerIndex, setStoryViewerIndex] = useState<number | null>(null);
+  const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
+
+  const [myName, setMyName] = useState("فؤاد");
+  const [myHandle, setMyHandle] = useState("@fooow2");
+  const [myBio, setMyBio] = useState("");
+  const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
 
   const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
   const [openThread, setOpenThread] = useState<ChatThread | null>(null);
@@ -49,6 +74,183 @@ export default function App() {
       audioCtxRef.current?.close().catch(() => {});
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const remotePosts = await fetchRemotePosts();
+      if (active && remotePosts && remotePosts.length > 0) {
+        setPosts(remotePosts);
+      }
+
+      const remoteProfiles = await fetchRemoteProfiles();
+      if (active && remoteProfiles && remoteProfiles.length > 0) {
+        setFriends((prev) => {
+          const byName = new Map<string, FriendProfile>();
+          for (const item of prev) byName.set(sanitizeNameOnly(item.name), item);
+          for (const rp of remoteProfiles) {
+            const clean = sanitizeNameOnly(rp.name);
+            if (!byName.has(clean)) byName.set(clean, { ...rp, name: clean });
+          }
+          return Array.from(byName.values());
+        });
+      }
+    })();
+
+    if (!isSupabaseReady() || typeof (supabase as any).channel !== "function") {
+      return () => {
+        active = false;
+      };
+    }
+
+    const channel = (supabase as any)
+      .channel("live-social-feed")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "posts" },
+        (payload: any) => {
+          const row = payload?.new;
+          if (!row) return;
+          setPosts((prev) => {
+            if (prev.some((p) => p.id === String(row.id))) return prev;
+            const incoming: PostItem = {
+              id: String(row.id),
+              author: sanitizeNameOnly(String(row.author_name || "مستخدم")),
+              timeAgo: "الآن",
+              kind: row.kind === "photos" || row.kind === "videos" ? row.kind : "posts",
+              body: String(row.body || ""),
+              mediaLabel: String(row.media_label || "منشور جديد"),
+              likes: String(row.likes_count ?? 0),
+              comments: "0",
+              reposts: String(row.reposts_count ?? 0),
+              commentsList: [],
+            };
+            return [incoming, ...prev];
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "post_comments" },
+        (payload: any) => {
+          const c = payload?.new;
+          if (!c) return;
+          const targetPostId = String(c.post_id);
+          setPosts((prev) =>
+            prev.map((p) => {
+              if (p.id !== targetPostId) return p;
+              const existing = p.commentsList || [];
+              if (existing.some((item) => item.id === String(c.id))) return p;
+              const nextList = [
+                ...existing,
+                {
+                  id: String(c.id),
+                  author: sanitizeNameOnly(String(c.author_name || "مستخدم")),
+                  text: String(c.body || ""),
+                  timeAgo: "الآن",
+                },
+              ];
+              return { ...p, comments: String(nextList.length), commentsList: nextList };
+            })
+          );
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      try {
+        (supabase as any).removeChannel(channel);
+      } catch {}
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!openThread) return;
+    const threadKey = openThread.id;
+    let active = true;
+
+    (async () => {
+      const remoteMsgs = await fetchRemoteMessages(threadKey, myName);
+      if (active && remoteMsgs && remoteMsgs.length > 0) {
+        setMessagesByThread((prev) => ({ ...prev, [threadKey]: remoteMsgs }));
+      }
+    })();
+
+    if (!isSupabaseReady() || typeof (supabase as any).channel !== "function") {
+      return () => {
+        active = false;
+      };
+    }
+
+    const msgChannel = (supabase as any)
+      .channel(`chat-room-${threadKey}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `thread_key=eq.${threadKey}` },
+        (payload: any) => {
+          const row = payload?.new;
+          if (!row) return;
+          const sender = String(row.sender_name || "");
+          if (sender === myName) return;
+          const isDeleted = Boolean(row.deleted_for_everyone) || row.kind === "deleted";
+          const incoming: ChatMsg = {
+            id: String(row.id),
+            kind: isDeleted ? "deleted" : row.kind === "audio" ? "audio" : "text",
+            text: isDeleted ? "تم حذف هذه الرسالة" : String(row.body || ""),
+            audioUrl: isDeleted ? undefined : row.audio_url || undefined,
+            durationSec: row.duration_sec ? Number(row.duration_sec) : undefined,
+            mine: false,
+            time: "الآن",
+            status: row.status === "read" ? "read" : "delivered",
+          };
+          setMessagesByThread((prev) => {
+            const list = prev[threadKey] || [];
+            if (list.some((m) => m.id === incoming.id)) return prev;
+            return { ...prev, [threadKey]: [...list, incoming] };
+          });
+          setThreads((prev) =>
+            prev.map((t) =>
+              t.id === threadKey
+                ? { ...t, lastMessage: incoming.kind === "audio" ? `🎤 ${incoming.text}` : incoming.text, time: "الآن" }
+                : t
+            )
+          );
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages", filter: `thread_key=eq.${threadKey}` },
+        (payload: any) => {
+          const row = payload?.new;
+          if (!row) return;
+          const msgId = String(row.id);
+          const isDeleted = Boolean(row.deleted_for_everyone) || row.kind === "deleted";
+          setMessagesByThread((prev) => ({
+            ...prev,
+            [threadKey]: (prev[threadKey] || []).map((m) =>
+              m.id === msgId
+                ? {
+                    ...m,
+                    kind: isDeleted ? "deleted" : m.kind,
+                    text: isDeleted ? "تم حذف هذه الرسالة" : String(row.body || m.text),
+                    audioUrl: isDeleted ? undefined : m.audioUrl,
+                    status: row.status === "read" ? "read" : "delivered",
+                  }
+                : m
+            ),
+          }));
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      try {
+        (supabase as any).removeChannel(msgChannel);
+      } catch {}
+    };
+  }, [openThread?.id, myName]);
 
   const playTone = (freq: number, durationMs: number, delaySec = 0) => {
     if (!ringEnabled || Platform.OS !== "web" || typeof window === "undefined") return;
@@ -83,6 +285,16 @@ export default function App() {
     [friends, selectedFriendId]
   );
 
+  const addedFriendsList = useMemo(
+    () => friends.filter((f) => !!addedIds[f.id]),
+    [friends, addedIds]
+  );
+
+  const activeCommentPost = useMemo(
+    () => (commentsPostId ? posts.find((p) => p.id === commentsPostId) || null : null),
+    [posts, commentsPostId]
+  );
+
   const openFriendByName = (rawName: string) => {
     const clean = sanitizeNameOnly(rawName);
     const found = friends.find((f) => sanitizeNameOnly(f.name) === clean);
@@ -105,23 +317,72 @@ export default function App() {
 
   const filteredFriends = useMemo(() => {
     const q = friendQuery.trim().toLowerCase();
-    const list = friends.map((f) => ({ ...f, name: sanitizeNameOnly(f.name) }));
-    return q ? list.filter((f) => f.name.toLowerCase().includes(q)) : list;
-  }, [friends, friendQuery]);
+    const list = friends
+      .map((f) => ({ ...f, name: sanitizeNameOnly(f.name) }))
+      .filter((f) => (onlyNewUsers ? !addedIds[f.id] : true));
+    if (!q) return list;
+    return list.filter(
+      (f) => f.name.toLowerCase().includes(q) || f.bio.toLowerCase().includes(q)
+    );
+  }, [friends, friendQuery, onlyNewUsers, addedIds]);
 
   const visiblePosts = useMemo(
     () => posts.filter((item) => (filter === "all" ? true : item.kind === filter)),
     [posts, filter]
   );
 
-  const addQuickPost = () => {
+  const myOwnPosts = useMemo(
+    () => posts.filter((item) => item.author === myName || item.author === "أنت"),
+    [posts, myName]
+  );
+
+  const addQuickPost = async () => {
     const clean = draftPost.trim();
     if (!clean) return;
-    setPosts((prev) => [
-      { id: String(Date.now()), author: "أنت", timeAgo: "الآن", kind: "posts", body: clean, mediaLabel: "منشور جديد", likes: "1", comments: "0", reposts: "0" },
-      ...prev,
-    ]);
     setDraftPost("");
+    const saved = await createRemotePost({
+      authorName: myName,
+      body: clean,
+      kind: "posts",
+      mediaLabel: "منشور جديد",
+    });
+    const nextItem: PostItem = saved || {
+      id: String(Date.now()),
+      author: myName,
+      timeAgo: "الآن",
+      kind: "posts",
+      body: clean,
+      mediaLabel: "منشور جديد",
+      likes: "1",
+      comments: "0",
+      reposts: "0",
+      commentsList: [],
+    };
+    setPosts((prev) => (prev.some((p) => p.id === nextItem.id) ? prev : [nextItem, ...prev]));
+  };
+
+  const handleAddComment = async (postId: string, commentText: string) => {
+    const savedComment = await createRemoteComment(postId, myName, commentText);
+    const commentObj = savedComment || {
+      id: String(Date.now()),
+      author: myName,
+      text: commentText,
+      timeAgo: "الآن",
+    };
+
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId) return p;
+        const existing = p.commentsList || [];
+        if (existing.some((c) => c.id === commentObj.id)) return p;
+        const nextList = [...existing, commentObj];
+        return {
+          ...p,
+          comments: String(nextList.length),
+          commentsList: nextList,
+        };
+      })
+    );
   };
 
   const openChatThread = (t: ChatThread) => {
@@ -145,9 +406,41 @@ export default function App() {
     openChatThread(created);
   };
 
-  const appendMessage = (threadId: string, msg: ChatMsg, previewText: string) => {
+  const handleReplyToStory = (friendName: string, replyText: string) => {
+    const clean = sanitizeNameOnly(friendName);
+    const existing = threads.find((t) => t.name === clean);
+    const targetId = existing ? existing.id : `c-${Date.now()}`;
+    if (!existing) {
+      const created: ChatThread = { id: targetId, name: clean, lastMessage: replyText, time: "الآن", unread: 0 };
+      setThreads((prev) => [created, ...prev]);
+    } else {
+      setThreads((prev) => prev.map((t) => (t.id === targetId ? { ...t, lastMessage: replyText, time: "الآن" } : t)));
+    }
     playChime();
-    setMessagesByThread((prev) => ({ ...prev, [threadId]: [...(prev[threadId] || []), msg] }));
+    setMessagesByThread((prev) => ({
+      ...prev,
+      [targetId]: [
+        ...(prev[targetId] || []),
+        { id: String(Date.now()), kind: "text", text: replyText, mine: true, time: "الآن", status: "delivered" },
+      ],
+    }));
+  };
+
+  const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string) => {
+    playChime();
+    const remoteId =
+      msg.kind === "text" || msg.kind === "audio"
+        ? await createRemoteMessage({
+            threadKey: threadId,
+            senderName: myName,
+            kind: msg.kind,
+            body: msg.text,
+            audioUrl: msg.audioUrl,
+            durationSec: msg.durationSec,
+          })
+        : null;
+    const finalMsg = remoteId ? { ...msg, id: remoteId } : msg;
+    setMessagesByThread((prev) => ({ ...prev, [threadId]: [...(prev[threadId] || []), finalMsg] }));
     setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, lastMessage: previewText, time: "الآن" } : t)));
   };
 
@@ -166,7 +459,8 @@ export default function App() {
     });
   };
 
-  const deleteForEveryone = (threadId: string, msg: ChatMsg) => {
+  const deleteForEveryone = async (threadId: string, msg: ChatMsg) => {
+    await markMessageDeletedForEveryone(msg.id);
     setMessagesByThread((prev) => {
       const nextList = (prev[threadId] || []).map((m) =>
         m.id === msg.id ? { ...m, kind: "deleted" as const, text: "تم حذف هذه الرسالة", audioUrl: undefined } : m
@@ -197,21 +491,30 @@ export default function App() {
     <SafeAreaView style={styles.screen}>
       {!openThread && (
         <View style={styles.topHeader}>
-          <TouchableOpacity style={styles.bellBtn} onPress={() => { playChime(); setSelectedFriendId(null); setActiveTab("chats"); }}>
-            <Text style={styles.bellIcon}>🔔</Text>
-            <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
-          </TouchableOpacity>
+          <View style={styles.leftHeaderGroup}>
+            <TouchableOpacity style={styles.bellBtn} onPress={() => { playChime(); setSelectedFriendId(null); setActiveTab("chats"); }}>
+              <Text style={styles.bellIcon}>🔔</Text>
+              <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.bellBtn} onPress={() => { setSelectedFriendId(null); setActiveTab("search"); }}>
+              <Text style={styles.bellIcon}>👥</Text>
+            </TouchableOpacity>
+          </View>
 
           <View style={styles.brandCenter}>
             <View style={styles.brandLogoBox}><Text style={styles.brandLogoLetter}>A</Text></View>
             <Text style={styles.brandTitle}>
-              {selectedFriend ? selectedFriend.name : activeTab === "chats" ? "المحادثات" : activeTab === "search" ? "البحث عن الأصدقاء" : "الرئيسية"}
+              {selectedFriend ? selectedFriend.name : activeTab === "chats" ? "المحادثات" : activeTab === "search" ? "الأصدقاء" : activeTab === "profile" ? myName : "الرئيسية"}
             </Text>
           </View>
 
           <TouchableOpacity style={styles.profileChip} onPress={() => { setSelectedFriendId(null); setActiveTab("profile"); }}>
-            <View style={styles.miniAvatar}><Text style={styles.miniAvatarText}>G</Text></View>
-            <Text style={styles.chevronText}>⌄</Text>
+            {myAvatarUrl ? (
+              <Image source={{ uri: myAvatarUrl }} style={styles.miniAvatarImg} />
+            ) : (
+              <View style={styles.miniAvatar}><Text style={styles.miniAvatarText}>{(myName.trim()[0] || "G").toUpperCase()}</Text></View>
+            )}
+            <Text style={styles.chevronText}>⚙️</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -230,13 +533,37 @@ export default function App() {
 
       {!selectedFriend && activeTab === "home" && (
         <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.quickProfileStrip}>
+            <TouchableOpacity style={styles.stripActionChip} onPress={() => setActiveTab("profile")}>
+              <Text style={styles.stripActionText}>⚙️ الإعدادات</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.stripActionChip} onPress={() => setActiveTab("search")}>
+              <Text style={styles.stripActionText}>👥 الأصدقاء ({friends.length})</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.stripUserInfo} onPress={() => setActiveTab("profile")}>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.stripUserName}>{myName}</Text>
+                <Text style={styles.stripUserBio} numberOfLines={1}>
+                  {myBio || "اضغط لتغيير الصورة أو إضافة سيرة ذاتية"}
+                </Text>
+              </View>
+              {myAvatarUrl ? (
+                <Image source={{ uri: myAvatarUrl }} style={styles.stripAvatarImg} />
+              ) : (
+                <View style={styles.stripAvatarFallback}>
+                  <Text style={styles.miniAvatarText}>{(myName.trim()[0] || "G").toUpperCase()}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storiesRow}>
             <TouchableOpacity style={styles.addStoryCard} onPress={() => setActiveTab("create")}>
               <View style={styles.addStoryPlusCircle}><Text style={styles.addStoryPlus}>+</Text></View>
               <Text style={styles.addStoryText}>إضافة{"\n"}قصة</Text>
             </TouchableOpacity>
-            {STORIES.map((st) => (
-              <TouchableOpacity key={st.id} style={styles.storyItem} onPress={() => openFriendByName(st.name)}>
+            {STORIES.map((st, index) => (
+              <TouchableOpacity key={st.id} style={styles.storyItem} onPress={() => setStoryViewerIndex(index)}>
                 <View style={[styles.storyRing, { borderColor: st.ringColor }]}>
                   <View style={styles.storyInner}><Text style={styles.storyInnerText}>{st.badge}</Text></View>
                 </View>
@@ -246,7 +573,13 @@ export default function App() {
           </ScrollView>
 
           <View style={styles.composerCard}>
-            <View style={styles.composerAvatar}><Text style={styles.composerAvatarText}>G</Text></View>
+            <TouchableOpacity style={styles.composerAvatar} onPress={() => setActiveTab("profile")}>
+              {myAvatarUrl ? (
+                <Image source={{ uri: myAvatarUrl }} style={styles.composerAvatarImg} />
+              ) : (
+                <Text style={styles.composerAvatarText}>{(myName.trim()[0] || "G").toUpperCase()}</Text>
+              )}
+            </TouchableOpacity>
             <TextInput style={styles.composerInput} value={draftPost} onChangeText={setDraftPost} placeholder="ماذا يدور في بالك؟" placeholderTextColor="#9ca3af" textAlign="right" onSubmitEditing={addQuickPost} />
             <View style={styles.composerIcons}>
               <TouchableOpacity style={styles.iconPill} onPress={() => setFilter("photos")}><Text style={styles.iconPillText}>🖼️</Text></TouchableOpacity>
@@ -270,6 +603,7 @@ export default function App() {
 
           {visiblePosts.map((post) => {
             const cleanAuthor = sanitizeNameOnly(post.author);
+            const countLabel = post.commentsList ? String(post.commentsList.length) : post.comments;
             return (
               <View key={post.id} style={styles.postCard}>
                 <View style={styles.postHeader}>
@@ -285,8 +619,17 @@ export default function App() {
                 <Text style={styles.postBody}>{post.body}</Text>
                 {post.kind !== "posts" && <View style={styles.mediaBox}><Text style={styles.mediaBoxText}>{post.mediaLabel}</Text></View>}
                 <View style={styles.postFooter}>
-                  <View style={styles.statGroup}><Text style={styles.statText}>🔖</Text><Text style={styles.statText}>➤</Text></View>
-                  <View style={styles.statGroup}><Text style={styles.statText}>🔁 {post.reposts}</Text><Text style={styles.statText}>💬 {post.comments}</Text><Text style={styles.likeStat}>♥ {post.likes}</Text></View>
+                  <TouchableOpacity style={styles.commentTriggerBtn} onPress={() => setCommentsPostId(post.id)}>
+                    <Text style={styles.commentTriggerText}>💬 قراءة / تعليق</Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.statGroup}>
+                    <Text style={styles.statText}>🔁 {post.reposts}</Text>
+                    <TouchableOpacity onPress={() => setCommentsPostId(post.id)}>
+                      <Text style={styles.statText}>💬 {countLabel}</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.likeStat}>♥ {post.likes}</Text>
+                  </View>
                 </View>
               </View>
             );
@@ -296,20 +639,59 @@ export default function App() {
 
       {!selectedFriend && activeTab === "search" && (
         <View style={styles.panelBox}>
-          <TextInput style={styles.searchBoxInput} value={friendQuery} onChangeText={setFriendQuery} placeholder="ابحث عن صديق بالاسم..." placeholderTextColor="#9ca3af" textAlign="right" />
+          <View style={styles.searchTopMeta}>
+            <Text style={styles.searchCounterText}>
+              مستخدمو التطبيق: {filteredFriends.length}
+            </Text>
+            <View style={styles.filterChipsRow}>
+              <TouchableOpacity
+                style={[styles.modeChip, !onlyNewUsers && styles.modeChipActive]}
+                onPress={() => setOnlyNewUsers(false)}
+              >
+                <Text style={styles.modeChipText}>الكل ({friends.length})</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeChip, onlyNewUsers && styles.modeChipActive]}
+                onPress={() => setOnlyNewUsers(true)}
+              >
+                <Text style={styles.modeChipText}>
+                  أصدقاء جدد ({friends.filter((f) => !addedIds[f.id]).length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <TextInput
+            style={styles.searchBoxInput}
+            value={friendQuery}
+            onChangeText={setFriendQuery}
+            placeholder="ابحث عن أي مستخدم للتطبيق بالاسم أو الاهتمام..."
+            placeholderTextColor="#9ca3af"
+            textAlign="right"
+          />
+
           <FlatList
             data={filteredFriends}
             keyExtractor={(item) => item.id}
             contentContainerStyle={{ gap: 10, paddingBottom: 92 }}
+            ListEmptyComponent={
+              <Text style={styles.emptySearchText}>لا يوجد مستخدم مطابق للبحث الحالي.</Text>
+            }
             renderItem={({ item }) => {
               const isAdded = !!addedIds[item.id];
               return (
                 <View style={styles.friendRowCard}>
-                  <TouchableOpacity style={[styles.quickAddBtn, isAdded && styles.quickAddedBtn]} onPress={() => setAddedIds((p) => ({ ...p, [item.id]: !p[item.id] }))}>
-                    <Text style={styles.quickAddText}>{isAdded ? "✓ مضاف" : "+ إضافة صديق"}</Text>
+                  <TouchableOpacity
+                    style={[styles.quickAddBtn, isAdded && styles.quickAddedBtn]}
+                    onPress={() => setAddedIds((p) => ({ ...p, [item.id]: !p[item.id] }))}
+                  >
+                    <Text style={styles.quickAddText}>{isAdded ? "✓ صديق" : "+ إضافة صديق"}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.friendRowNameCol} onPress={() => setSelectedFriendId(item.id)}>
-                    <Text style={styles.friendRowName}>{item.name}</Text>
+                    <View style={styles.friendNameStatusRow}>
+                      <Text style={styles.friendStatusBadge}>{item.statusText}</Text>
+                      <Text style={styles.friendRowName}>{item.name}</Text>
+                    </View>
                     <Text style={styles.friendRowBio} numberOfLines={1}>{item.bio}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.friendRowAvatar} onPress={() => setSelectedFriendId(item.id)}>
@@ -375,12 +757,52 @@ export default function App() {
       )}
 
       {!selectedFriend && activeTab === "profile" && (
-        <View style={styles.panelBox}>
-          <Text style={styles.panelHeading}>ملفي الشخصي</Text>
-          <TouchableOpacity style={styles.primaryActionBtn} onPress={() => { const next = !ringEnabled; setRingEnabled(next); if (next) playChime(); }}>
-            <Text style={styles.primaryActionText}>{ringEnabled ? "🔔 رنين الرسائل والمكالمات: مفعّل" : "🔕 رنين الرسائل والمكالمات: مكتوم"}</Text>
-          </TouchableOpacity>
-        </View>
+        <MyProfileView
+          myName={myName}
+          myHandle={myHandle}
+          myBio={myBio}
+          myAvatarUrl={myAvatarUrl}
+          ringEnabled={ringEnabled}
+          myPosts={myOwnPosts}
+          addedFriends={addedFriendsList}
+          onSaveProfile={({ name, handle, bio, avatarUrl }) => {
+            setMyName(name);
+            setMyHandle(handle);
+            setMyBio(bio);
+            setMyAvatarUrl(avatarUrl);
+            upsertRemoteProfile({
+              displayName: name,
+              handle,
+              bio,
+              avatarUrl,
+            });
+          }}
+          onToggleRing={() => {
+            const next = !ringEnabled;
+            setRingEnabled(next);
+            if (next) playChime();
+          }}
+          onOpenFriend={(id) => setSelectedFriendId(id)}
+          onGoToSearchFriends={() => setActiveTab("search")}
+        />
+      )}
+
+      {storyViewerIndex !== null && (
+        <StoryViewerModal
+          stories={STORIES}
+          startIndex={storyViewerIndex}
+          onClose={() => setStoryViewerIndex(null)}
+          onReplyInChat={handleReplyToStory}
+        />
+      )}
+
+      {activeCommentPost && (
+        <CommentsModal
+          post={activeCommentPost}
+          currentUserName={myName}
+          onClose={() => setCommentsPostId(null)}
+          onAddComment={handleAddComment}
+        />
       )}
 
       {!openThread && (
@@ -391,7 +813,7 @@ export default function App() {
           </TouchableOpacity>
           <TouchableOpacity style={styles.navItem} onPress={() => { setSelectedFriendId(null); setActiveTab("search"); }}>
             <Text style={[styles.navIcon, activeTab === "search" && !selectedFriend && styles.navIconActive]}>🔍</Text>
-            <Text style={[styles.navLabel, activeTab === "search" && !selectedFriend && styles.navLabelActive]}>بحث</Text>
+            <Text style={[styles.navLabel, activeTab === "search" && !selectedFriend && styles.navLabelActive]}>الأصدقاء</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.centerPlusBtn} onPress={() => { setSelectedFriendId(null); setActiveTab("create"); }}>
             <Text style={styles.centerPlusText}>+</Text>
@@ -425,22 +847,32 @@ export default function App() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, minHeight: "100dvh" as any, maxHeight: "100dvh" as any, backgroundColor: "#080614", overflow: "hidden" as any },
-  topHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "#080614", borderBottomWidth: 1, borderBottomColor: "#1a1530" },
-  bellBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#141026", alignItems: "center", justifyContent: "center", position: "relative" },
-  bellIcon: { fontSize: 18 },
-  notifBadge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#ef4444", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  notifBadgeText: { color: "#ffffff", fontSize: 11, fontWeight: "800" },
+  topHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 11, backgroundColor: "#080614", borderBottomWidth: 1, borderBottomColor: "#1a1530" },
+  leftHeaderGroup: { flexDirection: "row", alignItems: "center", gap: 6 },
+  bellBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#141026", alignItems: "center", justifyContent: "center", position: "relative" },
+  bellIcon: { fontSize: 16 },
+  notifBadge: { position: "absolute", top: -2, right: -2, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: "#ef4444", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  notifBadgeText: { color: "#ffffff", fontSize: 10, fontWeight: "800" },
   brandCenter: { flexDirection: "row", alignItems: "center", gap: 8 },
-  brandLogoBox: { width: 30, height: 30, borderRadius: 9, backgroundColor: "#4f46e5", alignItems: "center", justifyContent: "center" },
-  brandLogoLetter: { color: "#ffffff", fontSize: 16, fontWeight: "900" },
-  brandTitle: { color: "#ffffff", fontSize: 18, fontWeight: "800" },
-  profileChip: { flexDirection: "row", alignItems: "center", gap: 4 },
+  brandLogoBox: { width: 28, height: 28, borderRadius: 8, backgroundColor: "#4f46e5", alignItems: "center", justifyContent: "center" },
+  brandLogoLetter: { color: "#ffffff", fontSize: 15, fontWeight: "900" },
+  brandTitle: { color: "#ffffff", fontSize: 17, fontWeight: "800" },
+  profileChip: { flexDirection: "row", alignItems: "center", gap: 5 },
   miniAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#312e81", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#818cf8" },
+  miniAvatarImg: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: "#818cf8" },
   miniAvatarText: { color: "#ffffff", fontWeight: "800", fontSize: 14 },
   chevronText: { color: "#cbd5e1", fontSize: 14 },
+  quickProfileStrip: { marginHorizontal: 14, marginTop: 10, backgroundColor: "#120e24", borderRadius: 18, borderWidth: 1, borderColor: "#241d42", padding: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  stripActionChip: { backgroundColor: "#1d163b", paddingHorizontal: 9, paddingVertical: 7, borderRadius: 12 },
+  stripActionText: { color: "#c4b5fd", fontSize: 11, fontWeight: "800" },
+  stripUserInfo: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8 },
+  stripUserName: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
+  stripUserBio: { color: "#94a3b8", fontSize: 11, maxWidth: 130 },
+  stripAvatarImg: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: "#06b6d4" },
+  stripAvatarFallback: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#312e81", alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: "#06b6d4" },
   scrollArea: { flex: 1 },
   scrollContent: { paddingBottom: 96, gap: 12 },
-  storiesRow: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, gap: 12 },
+  storiesRow: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 4, gap: 12 },
   addStoryCard: { width: 82, height: 122, borderRadius: 18, backgroundColor: "#251c5c", alignItems: "center", justifyContent: "center", padding: 8, gap: 8 },
   addStoryPlusCircle: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#4f46e5", alignItems: "center", justifyContent: "center" },
   addStoryPlus: { color: "#ffffff", fontSize: 20, fontWeight: "800", lineHeight: 22 },
@@ -451,7 +883,8 @@ const styles = StyleSheet.create({
   storyInnerText: { color: "#e2e8f0", fontSize: 11, fontWeight: "700" },
   storyName: { color: "#e2e8f0", fontSize: 12, fontWeight: "600" },
   composerCard: { marginHorizontal: 14, backgroundColor: "#120e24", borderRadius: 24, borderWidth: 1, borderColor: "#241d42", paddingHorizontal: 12, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 8 },
-  composerAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#3730a3", alignItems: "center", justifyContent: "center" },
+  composerAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#3730a3", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  composerAvatarImg: { width: 36, height: 36, borderRadius: 18 },
   composerAvatarText: { color: "#ffffff", fontWeight: "800", fontSize: 14 },
   composerInput: { flex: 1, color: "#f8fafc", fontSize: 14, paddingVertical: 6 },
   composerIcons: { flexDirection: "row", alignItems: "center", gap: 4 },
@@ -476,17 +909,28 @@ const styles = StyleSheet.create({
   mediaBox: { height: 150, borderRadius: 16, backgroundColor: "#1c1538", borderWidth: 1, borderColor: "#2d2357", alignItems: "center", justifyContent: "center" },
   mediaBoxText: { color: "#c4b5fd", fontSize: 14, fontWeight: "700" },
   postFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4 },
+  commentTriggerBtn: { backgroundColor: "#1b1438", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
+  commentTriggerText: { color: "#c4b5fd", fontSize: 11, fontWeight: "800" },
   statGroup: { flexDirection: "row", alignItems: "center", gap: 12 },
   statText: { color: "#94a3b8", fontSize: 12, fontWeight: "600" },
   likeStat: { color: "#f43f5e", fontSize: 12, fontWeight: "700" },
-  panelBox: { flex: 1, padding: 16, gap: 14 },
+  panelBox: { flex: 1, padding: 16, gap: 12 },
+  searchTopMeta: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  searchCounterText: { color: "#a78bfa", fontSize: 12, fontWeight: "800" },
+  filterChipsRow: { flexDirection: "row", gap: 6 },
+  modeChip: { backgroundColor: "#141026", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: "#261e47" },
+  modeChipActive: { backgroundColor: "#6d28d9", borderColor: "#8b5cf6" },
+  modeChipText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
   panelHeading: { color: "#ffffff", fontSize: 18, fontWeight: "800", textAlign: "right" },
   searchBoxInput: { backgroundColor: "#141026", color: "#ffffff", borderRadius: 16, borderWidth: 1, borderColor: "#28204a", paddingHorizontal: 14, paddingVertical: 12, fontSize: 14 },
+  emptySearchText: { color: "#94a3b8", fontSize: 13, textAlign: "center", paddingVertical: 20 },
   friendRowCard: { backgroundColor: "#120e24", borderRadius: 18, borderWidth: 1, borderColor: "#221a42", padding: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   quickAddBtn: { backgroundColor: "#7c3aed", paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12 },
   quickAddedBtn: { backgroundColor: "#15803d" },
   quickAddText: { color: "#ffffff", fontSize: 11, fontWeight: "800" },
   friendRowNameCol: { flex: 1, alignItems: "flex-end", gap: 2 },
+  friendNameStatusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  friendStatusBadge: { color: "#34d399", fontSize: 10, fontWeight: "700", backgroundColor: "#0d261e", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 },
   friendRowName: { color: "#ffffff", fontSize: 15, fontWeight: "800" },
   friendRowBio: { color: "#94a3b8", fontSize: 12, textAlign: "right" },
   friendRowAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#2e2559", alignItems: "center", justifyContent: "center" },
