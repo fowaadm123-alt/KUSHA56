@@ -19,14 +19,13 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./public/icon.svg",
+      "bundler": "metro",
+      "output": "single",
       "name": "TANRA",
       "shortName": "TANRA",
-      "display": "standalone",
-      "backgroundColor": "#090714",
       "themeColor": "#4f46e5",
-      "bundler": "metro",
-      "output": "single"
+      "backgroundColor": "#090714",
+      "display": "standalone"
     }
   }
 }

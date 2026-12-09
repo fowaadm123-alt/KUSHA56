@@ -9,8 +9,8 @@
       "destination": "/manifest.json"
     },
     {
-      "source": "/icon.svg",
-      "destination": "/icon.svg"
+      "source": "/icon.png",
+      "destination": "/icon.png"
     },
     {
       "source": "/(.*)",

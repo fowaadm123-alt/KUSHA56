@@ -21,7 +21,7 @@ export function InstallAppBanner() {
     if (!document.querySelector('link[rel="apple-touch-icon"]')) {
       const appleIcon = document.createElement("link");
       appleIcon.rel = "apple-touch-icon";
-      appleIcon.href = "/icon.svg";
+      appleIcon.href = "/icon.png";
       head.appendChild(appleIcon);
     }
 
