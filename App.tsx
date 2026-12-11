@@ -41,7 +41,16 @@ export default function App() {
   const [friendQuery, setFriendQuery] = useState("");
   const [onlyNewUsers, setOnlyNewUsers] = useState(false);
   const [friends, setFriends] = useState<FriendProfile[]>(INITIAL_FRIENDS);
-  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({ f1: true, f2: true });
+  const [addedIds, setAddedIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem("tanra_added_ids_v1") : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch {}
+    return { f1: true, f2: true };
+  });
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [draftPost, setDraftPost] = useState("");
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
@@ -50,7 +59,7 @@ export default function App() {
   const [storyViewerIndex, setStoryViewerIndex] = useState<number | null>(null);
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
 
-  const [myName, setMyName] = useState("فؤاد");
+  const [myName, setMyName] = useState("ظپط¤ط§ط¯");
   const [myHandle, setMyHandle] = useState("@fooow2");
   const [myBio, setMyBio] = useState("");
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
@@ -59,12 +68,12 @@ export default function App() {
   const [openThread, setOpenThread] = useState<ChatThread | null>(null);
   const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({
     c1: [
-      { id: "m1", kind: "text", text: "هلا", mine: false, time: "12:40" },
-      { id: "m2", kind: "text", text: "هلا بك", mine: true, time: "12:41", status: "read" },
+      { id: "m1", kind: "text", text: "ظ‡ظ„ط§", mine: false, time: "12:40" },
+      { id: "m2", kind: "text", text: "ظ‡ظ„ط§ ط¨ظƒ", mine: true, time: "12:41", status: "read" },
     ],
     c2: [
-      { id: "m3", kind: "text", text: "جاهزين للمكالمة الصوتية والفيديو", mine: false, time: "12:20" },
-      { id: "m4", kind: "text", text: "تم استلام رسالتك", mine: true, time: "12:22", status: "delivered" },
+      { id: "m3", kind: "text", text: "ط¬ط§ظ‡ط²ظٹظ† ظ„ظ„ظ…ظƒط§ظ„ظ…ط© ط§ظ„طµظˆطھظٹط© ظˆط§ظ„ظپظٹط¯ظٹظˆ", mine: false, time: "12:20" },
+      { id: "m4", kind: "text", text: "طھظ… ط§ط³طھظ„ط§ظ… ط±ط³ط§ظ„طھظƒ", mine: true, time: "12:22", status: "delivered" },
     ],
   });
 
@@ -118,11 +127,11 @@ export default function App() {
             if (prev.some((p) => p.id === String(row.id))) return prev;
             const incoming: PostItem = {
               id: String(row.id),
-              author: sanitizeNameOnly(String(row.author_name || "مستخدم")),
-              timeAgo: "الآن",
+              author: sanitizeNameOnly(String(row.author_name || "ظ…ط³طھط®ط¯ظ…")),
+              timeAgo: "ط§ظ„ط¢ظ†",
               kind: row.kind === "photos" || row.kind === "videos" ? row.kind : "posts",
               body: String(row.body || ""),
-              mediaLabel: String(row.media_label || "منشور جديد"),
+              mediaLabel: String(row.media_label || "ظ…ظ†ط´ظˆط± ط¬ط¯ظٹط¯"),
               likes: String(row.likes_count ?? 0),
               comments: "0",
               reposts: String(row.reposts_count ?? 0),
@@ -148,9 +157,9 @@ export default function App() {
                 ...existing,
                 {
                   id: String(c.id),
-                  author: sanitizeNameOnly(String(c.author_name || "مستخدم")),
+                  author: sanitizeNameOnly(String(c.author_name || "ظ…ط³طھط®ط¯ظ…")),
                   text: String(c.body || ""),
-                  timeAgo: "الآن",
+                  timeAgo: "ط§ظ„ط¢ظ†",
                 },
               ];
               return { ...p, comments: String(nextList.length), commentsList: nextList };
@@ -200,11 +209,11 @@ export default function App() {
           const incoming: ChatMsg = {
             id: String(row.id),
             kind: isDeleted ? "deleted" : row.kind === "audio" ? "audio" : "text",
-            text: isDeleted ? "تم حذف هذه الرسالة" : String(row.body || ""),
+            text: isDeleted ? "طھظ… ط­ط°ظپ ظ‡ط°ظ‡ ط§ظ„ط±ط³ط§ظ„ط©" : String(row.body || ""),
             audioUrl: isDeleted ? undefined : row.audio_url || undefined,
             durationSec: row.duration_sec ? Number(row.duration_sec) : undefined,
             mine: false,
-            time: "الآن",
+            time: "ط§ظ„ط¢ظ†",
             status: row.status === "read" ? "read" : "delivered",
           };
           setMessagesByThread((prev) => {
@@ -215,7 +224,7 @@ export default function App() {
           setThreads((prev) =>
             prev.map((t) =>
               t.id === threadKey
-                ? { ...t, lastMessage: incoming.kind === "audio" ? `🎤 ${incoming.text}` : incoming.text, time: "الآن" }
+                ? { ...t, lastMessage: incoming.kind === "audio" ? `ًںژ¤ ${incoming.text}` : incoming.text, time: "ط§ظ„ط¢ظ†" }
                 : t
             )
           );
@@ -236,7 +245,7 @@ export default function App() {
                 ? {
                     ...m,
                     kind: isDeleted ? "deleted" : m.kind,
-                    text: isDeleted ? "تم حذف هذه الرسالة" : String(row.body || m.text),
+                    text: isDeleted ? "طھظ… ط­ط°ظپ ظ‡ط°ظ‡ ط§ظ„ط±ط³ط§ظ„ط©" : String(row.body || m.text),
                     audioUrl: isDeleted ? undefined : m.audioUrl,
                     status: row.status === "read" ? "read" : "delivered",
                   }
@@ -289,10 +298,14 @@ export default function App() {
     [friends, selectedFriendId]
   );
 
-  const addedFriendsList = useMemo(
-    () => friends.filter((f) => !!addedIds[f.id]),
-    [friends, addedIds]
-  );
+  const addedFriendsList = useMemo(() => {
+    const meClean = sanitizeNameOnly(myName || "").toLowerCase();
+    return friends.filter((f) => {
+      const fClean = sanitizeNameOnly(f.name || "").toLowerCase();
+      if (meClean && fClean === meClean) return false;
+      return !!addedIds[f.id];
+    });
+  }, [friends, addedIds, myName]);
 
   const activeCommentPost = useMemo(
     () => (commentsPostId ? posts.find((p) => p.id === commentsPostId) || null : null),
@@ -309,11 +322,11 @@ export default function App() {
     const created: FriendProfile = {
       id: `custom-${clean}`,
       name: clean,
-      bio: "عضو في التطبيق · مشاركات وتفاعلات مستمرة",
-      statusText: "متصل الآن",
+      bio: "ط¹ط¶ظˆ ظپظٹ ط§ظ„طھط·ط¨ظٹظ‚ آ· ظ…ط´ط§ط±ظƒط§طھ ظˆطھظپط§ط¹ظ„ط§طھ ظ…ط³طھظ…ط±ط©",
+      statusText: "ظ…طھطµظ„ ط§ظ„ط¢ظ†",
       postsCount: 12,
       friendsCount: 85,
-      friendsList: ["أحمد الشمري", "سارة العتيبي"],
+      friendsList: ["ط£ط­ظ…ط¯ ط§ظ„ط´ظ…ط±ظٹ", "ط³ط§ط±ط© ط§ظ„ط¹طھظٹط¨ظٹ"],
     };
     setFriends((prev) => [...prev, created]);
     setSelectedFriendId(created.id);
@@ -321,14 +334,19 @@ export default function App() {
 
   const filteredFriends = useMemo(() => {
     const q = friendQuery.trim().toLowerCase();
+    const meClean = sanitizeNameOnly(myName || "").toLowerCase();
     const list = friends
       .map((f) => ({ ...f, name: sanitizeNameOnly(f.name) }))
-      .filter((f) => (onlyNewUsers ? !addedIds[f.id] : true));
+      .filter((f) => {
+        const fClean = sanitizeNameOnly(f.name || "").toLowerCase();
+        if (meClean && fClean === meClean) return false;
+        return onlyNewUsers ? !addedIds[f.id] : true;
+      });
     if (!q) return list;
     return list.filter(
       (f) => f.name.toLowerCase().includes(q) || f.bio.toLowerCase().includes(q)
     );
-  }, [friends, friendQuery, onlyNewUsers, addedIds]);
+  }, [friends, friendQuery, onlyNewUsers, addedIds, myName]);
 
   const visiblePosts = useMemo(
     () => posts.filter((item) => (filter === "all" ? true : item.kind === filter)),
@@ -336,7 +354,7 @@ export default function App() {
   );
 
   const myOwnPosts = useMemo(
-    () => posts.filter((item) => item.author === myName || item.author === "أنت"),
+    () => posts.filter((item) => item.author === myName || item.author === "ط£ظ†طھ"),
     [posts, myName]
   );
 
@@ -348,15 +366,15 @@ export default function App() {
       authorName: myName,
       body: clean,
       kind: "posts",
-      mediaLabel: "منشور جديد",
+      mediaLabel: "ظ…ظ†ط´ظˆط± ط¬ط¯ظٹط¯",
     });
     const nextItem: PostItem = saved || {
       id: String(Date.now()),
       author: myName,
-      timeAgo: "الآن",
+      timeAgo: "ط§ظ„ط¢ظ†",
       kind: "posts",
       body: clean,
-      mediaLabel: "منشور جديد",
+      mediaLabel: "ظ…ظ†ط´ظˆط± ط¬ط¯ظٹط¯",
       likes: "1",
       comments: "0",
       reposts: "0",
@@ -371,7 +389,7 @@ export default function App() {
       id: String(Date.now()),
       author: myName,
       text: commentText,
-      timeAgo: "الآن",
+      timeAgo: "ط§ظ„ط¢ظ†",
     };
 
     setPosts((prev) =>
@@ -404,7 +422,7 @@ export default function App() {
     const clean = sanitizeNameOnly(name);
     const existing = threads.find((t) => t.name === clean);
     if (existing) return openChatThread(existing);
-    const created: ChatThread = { id: `c-${Date.now()}`, name: clean, lastMessage: "بدء محادثة جديدة", time: "الآن", unread: 0 };
+    const created: ChatThread = { id: `c-${Date.now()}`, name: clean, lastMessage: "ط¨ط¯ط، ظ…ط­ط§ط¯ط«ط© ط¬ط¯ظٹط¯ط©", time: "ط§ظ„ط¢ظ†", unread: 0 };
     setThreads((prev) => [created, ...prev]);
     setMessagesByThread((prev) => ({ ...prev, [created.id]: [] }));
     openChatThread(created);
@@ -415,17 +433,17 @@ export default function App() {
     const existing = threads.find((t) => t.name === clean);
     const targetId = existing ? existing.id : `c-${Date.now()}`;
     if (!existing) {
-      const created: ChatThread = { id: targetId, name: clean, lastMessage: replyText, time: "الآن", unread: 0 };
+      const created: ChatThread = { id: targetId, name: clean, lastMessage: replyText, time: "ط§ظ„ط¢ظ†", unread: 0 };
       setThreads((prev) => [created, ...prev]);
     } else {
-      setThreads((prev) => prev.map((t) => (t.id === targetId ? { ...t, lastMessage: replyText, time: "الآن" } : t)));
+      setThreads((prev) => prev.map((t) => (t.id === targetId ? { ...t, lastMessage: replyText, time: "ط§ظ„ط¢ظ†" } : t)));
     }
     playChime();
     setMessagesByThread((prev) => ({
       ...prev,
       [targetId]: [
         ...(prev[targetId] || []),
-        { id: String(Date.now()), kind: "text", text: replyText, mine: true, time: "الآن", status: "delivered" },
+        { id: String(Date.now()), kind: "text", text: replyText, mine: true, time: "ط§ظ„ط¢ظ†", status: "delivered" },
       ],
     }));
   };
@@ -445,7 +463,7 @@ export default function App() {
         : null;
     const finalMsg = remoteId ? { ...msg, id: remoteId } : msg;
     setMessagesByThread((prev) => ({ ...prev, [threadId]: [...(prev[threadId] || []), finalMsg] }));
-    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, lastMessage: previewText, time: "الآن" } : t)));
+    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, lastMessage: previewText, time: "ط§ظ„ط¢ظ†" } : t)));
   };
 
   const deleteForMe = (threadId: string, msg: ChatMsg) => {
@@ -455,7 +473,7 @@ export default function App() {
       setThreads((tp) =>
         tp.map((t) =>
           t.id === threadId
-            ? { ...t, lastMessage: last ? (last.kind === "deleted" ? "تم حذف رسالة" : last.kind === "audio" ? `🎤 ${last.text}` : last.text) : "لا توجد رسائل" }
+            ? { ...t, lastMessage: last ? (last.kind === "deleted" ? "طھظ… ط­ط°ظپ ط±ط³ط§ظ„ط©" : last.kind === "audio" ? `ًںژ¤ ${last.text}` : last.text) : "ظ„ط§ طھظˆط¬ط¯ ط±ط³ط§ط¦ظ„" }
             : t
         )
       );
@@ -467,11 +485,11 @@ export default function App() {
     await markMessageDeletedForEveryone(msg.id);
     setMessagesByThread((prev) => {
       const nextList = (prev[threadId] || []).map((m) =>
-        m.id === msg.id ? { ...m, kind: "deleted" as const, text: "تم حذف هذه الرسالة", audioUrl: undefined } : m
+        m.id === msg.id ? { ...m, kind: "deleted" as const, text: "طھظ… ط­ط°ظپ ظ‡ط°ظ‡ ط§ظ„ط±ط³ط§ظ„ط©", audioUrl: undefined } : m
       );
       const last = nextList[nextList.length - 1];
       if (last?.id === msg.id) {
-        setThreads((tp) => tp.map((t) => (t.id === threadId ? { ...t, lastMessage: "🚫 تم حذف هذه الرسالة", time: "الآن" } : t)));
+        setThreads((tp) => tp.map((t) => (t.id === threadId ? { ...t, lastMessage: "ًںڑ« طھظ… ط­ط°ظپ ظ‡ط°ظ‡ ط§ظ„ط±ط³ط§ظ„ط©", time: "ط§ظ„ط¢ظ†" } : t)));
       }
       return { ...prev, [threadId]: nextList };
     });
@@ -498,18 +516,18 @@ export default function App() {
         <View style={styles.topHeader}>
           <View style={styles.leftHeaderGroup}>
             <TouchableOpacity style={styles.bellBtn} onPress={() => { playChime(); setSelectedFriendId(null); setActiveTab("chats"); }}>
-              <Text style={styles.bellIcon}>🔔</Text>
+              <Text style={styles.bellIcon}>ًں””</Text>
               <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
             </TouchableOpacity>
             <TouchableOpacity style={styles.bellBtn} onPress={() => setAuthModalOpen(true)}>
-              <Text style={styles.bellIcon}>🔐</Text>
+              <Text style={styles.bellIcon}>ًں”گ</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.brandCenter}>
             <View style={styles.brandLogoBox}><Text style={styles.brandLogoLetter}>A</Text></View>
             <Text style={styles.brandTitle}>
-              {selectedFriend ? selectedFriend.name : activeTab === "chats" ? "المحادثات" : activeTab === "search" ? "الأصدقاء" : activeTab === "profile" ? myName : "الرئيسية"}
+              {selectedFriend ? selectedFriend.name : activeTab === "chats" ? "ط§ظ„ظ…ط­ط§ط¯ط«ط§طھ" : activeTab === "search" ? "ط§ظ„ط£طµط¯ظ‚ط§ط،" : activeTab === "profile" ? myName : "ط§ظ„ط±ط¦ظٹط³ظٹط©"}
             </Text>
           </View>
 
@@ -519,7 +537,7 @@ export default function App() {
             ) : (
               <View style={styles.miniAvatar}><Text style={styles.miniAvatarText}>{(myName.trim()[0] || "G").toUpperCase()}</Text></View>
             )}
-            <Text style={styles.chevronText}>⚙️</Text>
+            <Text style={styles.chevronText}>âڑ™ï¸ڈ</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -540,16 +558,16 @@ export default function App() {
         <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           <View style={styles.quickProfileStrip}>
             <TouchableOpacity style={styles.stripActionChip} onPress={() => setActiveTab("profile")}>
-              <Text style={styles.stripActionText}>⚙️ الإعدادات</Text>
+              <Text style={styles.stripActionText}>âڑ™ï¸ڈ ط§ظ„ط¥ط¹ط¯ط§ط¯ط§طھ</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.stripActionChip} onPress={() => setActiveTab("search")}>
-              <Text style={styles.stripActionText}>👥 الأصدقاء ({friends.length})</Text>
+              <Text style={styles.stripActionText}>ًں‘¥ ط§ظ„ط£طµط¯ظ‚ط§ط، ({friends.length})</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.stripUserInfo} onPress={() => setActiveTab("profile")}>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={styles.stripUserName}>{myName}</Text>
                 <Text style={styles.stripUserBio} numberOfLines={1}>
-                  {myBio || "اضغط لتغيير الصورة أو إضافة سيرة ذاتية"}
+                  {myBio || "ط§ط¶ط؛ط· ظ„طھط؛ظٹظٹط± ط§ظ„طµظˆط±ط© ط£ظˆ ط¥ط¶ط§ظپط© ط³ظٹط±ط© ط°ط§طھظٹط©"}
                 </Text>
               </View>
               {myAvatarUrl ? (
@@ -565,7 +583,7 @@ export default function App() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storiesRow}>
             <TouchableOpacity style={styles.addStoryCard} onPress={() => setActiveTab("create")}>
               <View style={styles.addStoryPlusCircle}><Text style={styles.addStoryPlus}>+</Text></View>
-              <Text style={styles.addStoryText}>إضافة{"\n"}قصة</Text>
+              <Text style={styles.addStoryText}>ط¥ط¶ط§ظپط©{"\n"}ظ‚طµط©</Text>
             </TouchableOpacity>
             {STORIES.map((st, index) => (
               <TouchableOpacity key={st.id} style={styles.storyItem} onPress={() => setStoryViewerIndex(index)}>
@@ -585,20 +603,20 @@ export default function App() {
                 <Text style={styles.composerAvatarText}>{(myName.trim()[0] || "G").toUpperCase()}</Text>
               )}
             </TouchableOpacity>
-            <TextInput style={styles.composerInput} value={draftPost} onChangeText={setDraftPost} placeholder="ماذا يدور في بالك؟" placeholderTextColor="#9ca3af" textAlign="right" onSubmitEditing={addQuickPost} />
+            <TextInput style={styles.composerInput} value={draftPost} onChangeText={setDraftPost} placeholder="ظ…ط§ط°ط§ ظٹط¯ظˆط± ظپظٹ ط¨ط§ظ„ظƒطں" placeholderTextColor="#9ca3af" textAlign="right" onSubmitEditing={addQuickPost} />
             <View style={styles.composerIcons}>
-              <TouchableOpacity style={styles.iconPill} onPress={() => setFilter("photos")}><Text style={styles.iconPillText}>🖼️</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.iconPill} onPress={() => setFilter("videos")}><Text style={styles.iconPillText}>🎬</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.iconPill} onPress={addQuickPost}><Text style={styles.iconPillText}>✏️</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.iconPill} onPress={() => setFilter("photos")}><Text style={styles.iconPillText}>ًں–¼ï¸ڈ</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.iconPill} onPress={() => setFilter("videos")}><Text style={styles.iconPillText}>ًںژ¬</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.iconPill} onPress={addQuickPost}><Text style={styles.iconPillText}>âœڈï¸ڈ</Text></TouchableOpacity>
             </View>
           </View>
 
           <View style={styles.filterBar}>
             {([
-              { key: "all", label: "الكل", icon: "" },
-              { key: "photos", label: "الصور", icon: "🖼️ " },
-              { key: "videos", label: "الفيديوهات", icon: "▶️ " },
-              { key: "posts", label: "المنشورات", icon: "📄 " },
+              { key: "all", label: "ط§ظ„ظƒظ„", icon: "" },
+              { key: "photos", label: "ط§ظ„طµظˆط±", icon: "ًں–¼ï¸ڈ " },
+              { key: "videos", label: "ط§ظ„ظپظٹط¯ظٹظˆظ‡ط§طھ", icon: "â–¶ï¸ڈ " },
+              { key: "posts", label: "ط§ظ„ظ…ظ†ط´ظˆط±ط§طھ", icon: "ًں“„ " },
             ] as { key: FilterKey; label: string; icon: string }[]).map((tab) => (
               <TouchableOpacity key={tab.key} style={[styles.filterTab, filter === tab.key && styles.filterTabActive]} onPress={() => setFilter(tab.key)}>
                 <Text style={[styles.filterTabText, filter === tab.key && styles.filterTabTextActive]}>{tab.icon}{tab.label}</Text>
@@ -612,10 +630,10 @@ export default function App() {
             return (
               <View key={post.id} style={styles.postCard}>
                 <View style={styles.postHeader}>
-                  <TouchableOpacity onPress={() => beginCall(cleanAuthor, "audio")}><Text style={styles.moreDots}>•••</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => beginCall(cleanAuthor, "audio")}><Text style={styles.moreDots}>â€¢â€¢â€¢</Text></TouchableOpacity>
                   <TouchableOpacity style={styles.postAuthorCol} onPress={() => openFriendByName(cleanAuthor)}>
-                    <View style={styles.authorNameRow}><Text style={styles.verifiedBadge}>✓</Text><Text style={styles.postAuthor}>{cleanAuthor}</Text></View>
-                    <Text style={styles.postMeta}>{post.timeAgo} · 🌐</Text>
+                    <View style={styles.authorNameRow}><Text style={styles.verifiedBadge}>âœ“</Text><Text style={styles.postAuthor}>{cleanAuthor}</Text></View>
+                    <Text style={styles.postMeta}>{post.timeAgo} آ· ًںŒگ</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.postAvatar} onPress={() => openFriendByName(cleanAuthor)}>
                     <Text style={styles.postAvatarText}>{(cleanAuthor.trim()[0] || "U").toUpperCase()}</Text>
@@ -625,15 +643,15 @@ export default function App() {
                 {post.kind !== "posts" && <View style={styles.mediaBox}><Text style={styles.mediaBoxText}>{post.mediaLabel}</Text></View>}
                 <View style={styles.postFooter}>
                   <TouchableOpacity style={styles.commentTriggerBtn} onPress={() => setCommentsPostId(post.id)}>
-                    <Text style={styles.commentTriggerText}>💬 قراءة / تعليق</Text>
+                    <Text style={styles.commentTriggerText}>ًں’¬ ظ‚ط±ط§ط،ط© / طھط¹ظ„ظٹظ‚</Text>
                   </TouchableOpacity>
 
                   <View style={styles.statGroup}>
-                    <Text style={styles.statText}>🔁 {post.reposts}</Text>
+                    <Text style={styles.statText}>ًں”پ {post.reposts}</Text>
                     <TouchableOpacity onPress={() => setCommentsPostId(post.id)}>
-                      <Text style={styles.statText}>💬 {countLabel}</Text>
+                      <Text style={styles.statText}>ًں’¬ {countLabel}</Text>
                     </TouchableOpacity>
-                    <Text style={styles.likeStat}>♥ {post.likes}</Text>
+                    <Text style={styles.likeStat}>â™¥ {post.likes}</Text>
                   </View>
                 </View>
               </View>
@@ -646,21 +664,21 @@ export default function App() {
         <View style={styles.panelBox}>
           <View style={styles.searchTopMeta}>
             <Text style={styles.searchCounterText}>
-              مستخدمو التطبيق: {filteredFriends.length}
+              ظ…ط³طھط®ط¯ظ…ظˆ ط§ظ„طھط·ط¨ظٹظ‚: {filteredFriends.length}
             </Text>
             <View style={styles.filterChipsRow}>
               <TouchableOpacity
                 style={[styles.modeChip, !onlyNewUsers && styles.modeChipActive]}
                 onPress={() => setOnlyNewUsers(false)}
               >
-                <Text style={styles.modeChipText}>الكل ({friends.length})</Text>
+                <Text style={styles.modeChipText}>ط§ظ„ظƒظ„ ({friends.length})</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modeChip, onlyNewUsers && styles.modeChipActive]}
                 onPress={() => setOnlyNewUsers(true)}
               >
                 <Text style={styles.modeChipText}>
-                  أصدقاء جدد ({friends.filter((f) => !addedIds[f.id]).length})
+                  ط£طµط¯ظ‚ط§ط، ط¬ط¯ط¯ ({friends.filter((f) => !addedIds[f.id]).length})
                 </Text>
               </TouchableOpacity>
             </View>
@@ -670,7 +688,7 @@ export default function App() {
             style={styles.searchBoxInput}
             value={friendQuery}
             onChangeText={setFriendQuery}
-            placeholder="ابحث عن أي مستخدم للتطبيق بالاسم أو الاهتمام..."
+            placeholder="ط§ط¨ط­ط« ط¹ظ† ط£ظٹ ظ…ط³طھط®ط¯ظ… ظ„ظ„طھط·ط¨ظٹظ‚ ط¨ط§ظ„ط§ط³ظ… ط£ظˆ ط§ظ„ط§ظ‡طھظ…ط§ظ…..."
             placeholderTextColor="#9ca3af"
             textAlign="right"
           />
@@ -680,7 +698,7 @@ export default function App() {
             keyExtractor={(item) => item.id}
             contentContainerStyle={{ gap: 10, paddingBottom: 92 }}
             ListEmptyComponent={
-              <Text style={styles.emptySearchText}>لا يوجد مستخدم مطابق للبحث الحالي.</Text>
+              <Text style={styles.emptySearchText}>ظ„ط§ ظٹظˆط¬ط¯ ظ…ط³طھط®ط¯ظ… ظ…ط·ط§ط¨ظ‚ ظ„ظ„ط¨ط­ط« ط§ظ„ط­ط§ظ„ظٹ.</Text>
             }
             renderItem={({ item }) => {
               const isAdded = !!addedIds[item.id];
@@ -690,7 +708,7 @@ export default function App() {
                     style={[styles.quickAddBtn, isAdded && styles.quickAddedBtn]}
                     onPress={() => setAddedIds((p) => ({ ...p, [item.id]: !p[item.id] }))}
                   >
-                    <Text style={styles.quickAddText}>{isAdded ? "✓ صديق" : "+ إضافة صديق"}</Text>
+                    <Text style={styles.quickAddText}>{isAdded ? "âœ“ طµط¯ظٹظ‚" : "+ ط¥ط¶ط§ظپط© طµط¯ظٹظ‚"}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.friendRowNameCol} onPress={() => setSelectedFriendId(item.id)}>
                     <View style={styles.friendNameStatusRow}>
@@ -711,10 +729,10 @@ export default function App() {
 
       {!selectedFriend && activeTab === "create" && (
         <View style={styles.panelBox}>
-          <Text style={styles.panelHeading}>إنشاء منشور جديد</Text>
-          <TextInput style={styles.searchBoxInput} value={draftPost} onChangeText={setDraftPost} placeholder="اكتب منشورك هنا..." placeholderTextColor="#9ca3af" textAlign="right" />
+          <Text style={styles.panelHeading}>ط¥ظ†ط´ط§ط، ظ…ظ†ط´ظˆط± ط¬ط¯ظٹط¯</Text>
+          <TextInput style={styles.searchBoxInput} value={draftPost} onChangeText={setDraftPost} placeholder="ط§ظƒطھط¨ ظ…ظ†ط´ظˆط±ظƒ ظ‡ظ†ط§..." placeholderTextColor="#9ca3af" textAlign="right" />
           <TouchableOpacity style={styles.primaryActionBtn} onPress={() => { addQuickPost(); setActiveTab("home"); }}>
-            <Text style={styles.primaryActionText}>نشر الآن</Text>
+            <Text style={styles.primaryActionText}>ظ†ط´ط± ط§ظ„ط¢ظ†</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -730,8 +748,8 @@ export default function App() {
               return (
                 <TouchableOpacity style={styles.threadCard} onPress={() => openChatThread({ ...item, name: cleanName })}>
                   <View style={styles.threadActions}>
-                    <TouchableOpacity style={styles.miniCallBtn} onPress={() => beginCall(cleanName, "audio")}><Text style={styles.miniCallText}>📞</Text></TouchableOpacity>
-                    <TouchableOpacity style={styles.miniVideoBtn} onPress={() => beginCall(cleanName, "video")}><Text style={styles.miniCallText}>📹</Text></TouchableOpacity>
+                    <TouchableOpacity style={styles.miniCallBtn} onPress={() => beginCall(cleanName, "audio")}><Text style={styles.miniCallText}>ًں“‍</Text></TouchableOpacity>
+                    <TouchableOpacity style={styles.miniVideoBtn} onPress={() => beginCall(cleanName, "video")}><Text style={styles.miniCallText}>ًں“¹</Text></TouchableOpacity>
                   </View>
                   <View style={styles.threadInfo}>
                     <View style={styles.threadTopRow}><Text style={styles.threadTime}>{item.time}</Text><Text style={styles.threadName}>{cleanName}</Text></View>
@@ -834,26 +852,26 @@ export default function App() {
       {!openThread && (
         <View style={styles.bottomNav}>
           <TouchableOpacity style={styles.navItem} onPress={() => { setSelectedFriendId(null); setActiveTab("home"); }}>
-            <Text style={[styles.navIcon, activeTab === "home" && !selectedFriend && styles.navIconActive]}>🏠</Text>
-            <Text style={[styles.navLabel, activeTab === "home" && !selectedFriend && styles.navLabelActive]}>الرئيسية</Text>
+            <Text style={[styles.navIcon, activeTab === "home" && !selectedFriend && styles.navIconActive]}>ًںڈ </Text>
+            <Text style={[styles.navLabel, activeTab === "home" && !selectedFriend && styles.navLabelActive]}>ط§ظ„ط±ط¦ظٹط³ظٹط©</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.navItem} onPress={() => { setSelectedFriendId(null); setActiveTab("search"); }}>
-            <Text style={[styles.navIcon, activeTab === "search" && !selectedFriend && styles.navIconActive]}>🔍</Text>
-            <Text style={[styles.navLabel, activeTab === "search" && !selectedFriend && styles.navLabelActive]}>الأصدقاء</Text>
+            <Text style={[styles.navIcon, activeTab === "search" && !selectedFriend && styles.navIconActive]}>ًں”چ</Text>
+            <Text style={[styles.navLabel, activeTab === "search" && !selectedFriend && styles.navLabelActive]}>ط§ظ„ط£طµط¯ظ‚ط§ط،</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.centerPlusBtn} onPress={() => { setSelectedFriendId(null); setActiveTab("create"); }}>
             <Text style={styles.centerPlusText}>+</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.navItem} onPress={() => { setSelectedFriendId(null); setActiveTab("chats"); }}>
             <View>
-              <Text style={[styles.navIcon, activeTab === "chats" && !selectedFriend && styles.navIconActive]}>💬</Text>
+              <Text style={[styles.navIcon, activeTab === "chats" && !selectedFriend && styles.navIconActive]}>ًں’¬</Text>
               <View style={styles.chatBadge}><Text style={styles.chatBadgeText}>5</Text></View>
             </View>
-            <Text style={[styles.navLabel, activeTab === "chats" && !selectedFriend && styles.navLabelActive]}>المحادثات</Text>
+            <Text style={[styles.navLabel, activeTab === "chats" && !selectedFriend && styles.navLabelActive]}>ط§ظ„ظ…ط­ط§ط¯ط«ط§طھ</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.navItem} onPress={() => { setSelectedFriendId(null); setActiveTab("profile"); }}>
-            <Text style={[styles.navIcon, activeTab === "profile" && !selectedFriend && styles.navIconActive]}>👤</Text>
-            <Text style={[styles.navLabel, activeTab === "profile" && !selectedFriend && styles.navLabelActive]}>ملفي</Text>
+            <Text style={[styles.navIcon, activeTab === "profile" && !selectedFriend && styles.navIconActive]}>ًں‘¤</Text>
+            <Text style={[styles.navLabel, activeTab === "profile" && !selectedFriend && styles.navLabelActive]}>ظ…ظ„ظپظٹ</Text>
           </TouchableOpacity>
         </View>
       )}
