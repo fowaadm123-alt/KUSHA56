@@ -63,7 +63,7 @@ export function ChatRoomView({
         kind: "text",
         text: clean,
         mine: true,
-        time: "الآن",
+        time: "ط§ظ„ط¢ظ†",
         status: "delivered",
       },
       clean
@@ -77,14 +77,14 @@ export function ChatRoomView({
       {
         id: String(Date.now()),
         kind: "audio",
-        text: `تسجيل صوتي (${safeDur}ث)`,
+        text: `طھط³ط¬ظٹظ„ طµظˆطھظٹ (${safeDur}ط«)`,
         audioUrl,
         durationSec: safeDur,
         mine: true,
-        time: "الآن",
+        time: "ط§ظ„ط¢ظ†",
         status: "delivered",
       },
-      `🎤 تسجيل صوتي (${safeDur}ث)`
+      `ًںژ¤ طھط³ط¬ظٹظ„ طµظˆطھظٹ (${safeDur}ط«)`
     );
   };
 
@@ -168,20 +168,20 @@ export function ChatRoomView({
             onBack();
           }}
         >
-          <Text style={styles.backText}>رجوع</Text>
+          <Text style={styles.backText}>ط±ط¬ظˆط¹</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.peerBox} onPress={() => onOpenFriend(cleanName)}>
           <Text style={styles.peerName}>{cleanName}</Text>
-          <Text style={styles.peerSub}>اضغط على الاسم · مطولاً للحذف</Text>
+          <Text style={styles.peerSub}>ط§ط¶ط؛ط· ط¹ظ„ظ‰ ط§ظ„ط§ط³ظ… آ· ظ…ط·ظˆظ„ط§ظ‹ ظ„ظ„ط­ط°ظپ</Text>
         </TouchableOpacity>
 
         <View style={styles.callBtns}>
           <TouchableOpacity style={styles.audioBtn} onPress={() => onStartCall(cleanName, "audio")}>
-            <Text style={styles.btnText}>📞 صوت</Text>
+            <Text style={styles.btnText}>ًں“‍ طµظˆطھ</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.videoBtn} onPress={() => onStartCall(cleanName, "video")}>
-            <Text style={styles.btnText}>📹 فيديو</Text>
+            <Text style={styles.btnText}>ًں“¹ ظپظٹط¯ظٹظˆ</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -208,26 +208,29 @@ export function ChatRoomView({
               ]}
             >
               {isDeleted ? (
-                <Text style={styles.deletedText}>🚫 تم حذف هذه الرسالة</Text>
+                <Text style={styles.deletedText}>ًںڑ« طھظ… ط­ط°ظپ ظ‡ط°ظ‡ ط§ظ„ط±ط³ط§ظ„ط©</Text>
               ) : item.kind === "audio" ? (
                 <TouchableOpacity
                   style={styles.audioRow}
                   onPress={() => togglePlay(item)}
                   onLongPress={() => setSelectedMsg(item)}
                 >
-                  <Text style={styles.playTag}>{isPlaying ? "⏸ إيقاف" : "▶ تشغيل"}</Text>
-                  <Text style={styles.msgText}>🎤 {item.text}</Text>
+                  <Text style={styles.playTag}>{isPlaying ? "âڈ¸ ط¥ظٹظ‚ط§ظپ" : "â–¶ طھط´ط؛ظٹظ„"}</Text>
+                  <Text style={styles.msgText}>ًںژ¤ {item.text}</Text>
                 </TouchableOpacity>
               ) : (
                 <Text style={styles.msgText}>{item.text}</Text>
               )}
 
-              <View style={styles.metaRow}>
+              <Text style={{ fontSize: 11, opacity: 0.75, marginBottom: 2, color: "#cbd5e1" }}>
+              {item.mine ? "ط£ظ†طھ" : cleanName}
+            </Text>
+            <View style={styles.metaRow}>
                 <Text style={styles.timeText}>{item.time}</Text>
                 {item.mine && !isDeleted && (
                   <TouchableOpacity onPress={() => onToggleReceipt(item.id)}>
                     <Text style={[styles.check, isRead ? styles.read : styles.delivered]}>
-                      {isRead ? "✓✓" : "✓"}
+                      {isRead ? "âœ“âœ“" : "âœ“"}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -239,7 +242,7 @@ export function ChatRoomView({
 
       {selectedMsg && (
         <View style={styles.deleteBar}>
-          <Text style={styles.deleteTitle}>حذف: «{selectedMsg.text}»</Text>
+          <Text style={styles.deleteTitle}>ط­ط°ظپ: آ«{selectedMsg.text}آ»</Text>
           <View style={styles.deleteBtns}>
             <TouchableOpacity
               style={styles.delMe}
@@ -248,7 +251,7 @@ export function ChatRoomView({
                 setSelectedMsg(null);
               }}
             >
-              <Text style={styles.btnText}>حذف لدي</Text>
+              <Text style={styles.btnText}>ط­ط°ظپ ظ„ط¯ظٹ</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.delAll}
@@ -257,10 +260,10 @@ export function ChatRoomView({
                 setSelectedMsg(null);
               }}
             >
-              <Text style={styles.btnText}>حذف لدى الجميع</Text>
+              <Text style={styles.btnText}>ط­ط°ظپ ظ„ط¯ظ‰ ط§ظ„ط¬ظ…ظٹط¹</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedMsg(null)}>
-              <Text style={styles.cancelText}>إلغاء</Text>
+              <Text style={styles.cancelText}>ط¥ظ„ط؛ط§ط،</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -272,7 +275,7 @@ export function ChatRoomView({
           onPress={toggleRecord}
         >
           <Text style={styles.btnText}>
-            {isRecording ? `⏹ (${recordSeconds}ث)` : "🎤 تسجيل"}
+            {isRecording ? `âڈ¹ (${recordSeconds}ط«)` : "ًںژ¤ طھط³ط¬ظٹظ„"}
           </Text>
         </TouchableOpacity>
 
@@ -280,14 +283,14 @@ export function ChatRoomView({
           style={styles.input}
           value={chatInput}
           onChangeText={setChatInput}
-          placeholder="اكتب رسالة..."
+          placeholder="ط§ظƒطھط¨ ط±ط³ط§ظ„ط©..."
           placeholderTextColor="#9ca3af"
           textAlign="right"
           onSubmitEditing={sendText}
         />
 
         <TouchableOpacity style={styles.sendBtn} onPress={sendText}>
-          <Text style={styles.btnText}>إرسال</Text>
+          <Text style={styles.btnText}>ط¥ط±ط³ط§ظ„</Text>
         </TouchableOpacity>
       </View>
     </View>
